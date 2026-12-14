@@ -18,6 +18,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/MacBookLock" "$app/Contents/MacOS/MacBookLock"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 
 # Ad-hoc signature: enough to run on your own Mac. Use your Developer ID to share it.
 codesign --force --options runtime --sign "${CODESIGN_IDENTITY:--}" "$app"

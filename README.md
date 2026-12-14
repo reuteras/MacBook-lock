@@ -1,5 +1,7 @@
 # MacBook-lock
 
+<img src="Resources/AppIcon/AppIcon-1024.png" alt="MacBook Lock icon" width="128">
+
 A small macOS menu bar app that locks your MacBook when you walk away and forget to lock it.
 It follows the Bluetooth signal of your iPhone or Apple Watch: when the signal gets weak
 (you walked away) or disappears, the screen locks.
@@ -81,6 +83,8 @@ Menu bar icons:
 | `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux). |
 | `Sources/MacBookLock` | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI. |
 | `Resources/Info.plist` | App bundle settings, including the Bluetooth usage text. |
+| `Resources/AppIcon` | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses. |
+| `scripts/make-icns.py` | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside). |
 | `scripts/build-app.sh` | Builds `build/MacBook Lock.app`. |
 
 ## License
