@@ -1,2 +1,88 @@
 # MacBook-lock
-Tool to look a MacBook when the users iPhone or Apple Watch aren't close. 
+
+A small macOS menu bar app that locks your MacBook when you walk away and forget to lock it.
+It follows the Bluetooth signal of your iPhone or Apple Watch: when the signal gets weak
+(you walked away) or disappears, the screen locks.
+
+It never unlocks the Mac for you. Use Touch ID, your password or the built-in
+"Unlock with Apple Watch" for that.
+
+## How it works
+
+1. You pick your iPhone or Apple Watch from a list of nearby Bluetooth devices.
+2. The app connects to it and reads the signal strength (RSSI) every two seconds. When it
+   cannot connect, it uses the strength of the device's Bluetooth advertisements instead.
+3. Readings are averaged over the last five samples, because Bluetooth signal strength is noisy.
+4. The screen locks when:
+   - the averaged signal stays at or below the **lock threshold** (default -80 dBm) for the
+     **delay** (default 10 s), or
+   - no signal is received at all for the **out-of-range timeout** (default 60 s, can be turned off).
+5. After a lock the app waits until your device is clearly near again (6 dB above the threshold)
+   before it can lock again. If you unlock the Mac while your phone is still in another room,
+   it does not keep locking you out.
+
+The screen is locked the same way as Control-Command-Q, so it locks immediately, whatever
+your "Require password after sleep" setting.
+
+## Requirements
+
+- macOS 13 Ventura or later
+- Xcode or the Xcode command line tools (`xcode-select --install`) to build it
+- An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
+  then recognises the device even though its Bluetooth address changes regularly for privacy.
+
+## Build and install
+
+```sh
+git clone https://github.com/reuteras/MacBook-lock.git
+cd MacBook-lock
+scripts/build-app.sh
+cp -R "build/MacBook Lock.app" /Applications/
+open "/Applications/MacBook Lock.app"
+```
+
+The app is ad-hoc signed, which is enough to run it on your own Mac. macOS asks for
+Bluetooth access the first time; allow it. (After rebuilding you may be asked again.)
+
+## Setup
+
+1. Click the lock icon in the menu bar, then **Settings…**.
+2. Hold your iPhone or Apple Watch right next to the Mac. Your device should be at the top
+   of the list, with the strongest signal (for example -40 dBm). Click **Use**.
+3. Walk to where you want the Mac to lock and look at **Current signal** in Settings (or the
+   status in the menu). Set **Lock below** slightly above that value.
+4. Turn on **Open at login**.
+
+From the menu bar you can also pause the app (for 15 minutes, 1 hour or 4 hours) and lock
+the screen immediately.
+
+Menu bar icons:
+
+| Icon | Meaning |
+| --- | --- |
+| shield with lock | Device near, guarding |
+| walking figure | Device away, lock countdown running |
+| crossed-out antenna | Searching / out of range |
+| open lock | Disabled, paused or no device chosen |
+
+## Tips and limitations
+
+- Signal strength depends on walls, your body and where the phone is. Expect to tune the
+  threshold; -75 to -85 dBm is a typical range for "a few metres away".
+- If the phone runs out of battery or Bluetooth is turned off on it, the Mac locks after the
+  out-of-range timeout. Turn that option off if this is a nuisance.
+- When the Mac sleeps, the timers restart on wake so the device has time to reconnect.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `Sources/ProximityCore` | The decision logic (smoothing, thresholds, timers). Platform independent. |
+| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux). |
+| `Sources/MacBookLock` | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI. |
+| `Resources/Info.plist` | App bundle settings, including the Bluetooth usage text. |
+| `scripts/build-app.sh` | Builds `build/MacBook Lock.app`. |
+
+## License
+
+MIT, see [LICENSE](LICENSE).

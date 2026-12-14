@@ -1,0 +1,137 @@
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var bluetooth: BluetoothMonitor
+    @EnvironmentObject private var controller: LockController
+
+    @State private var appleOnly = true
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginItemError: String?
+
+    var body: some View {
+        Form {
+            Section("Device") {
+                LabeledContent("Following") {
+                    if settings.deviceID == nil {
+                        Text("None").foregroundStyle(.secondary)
+                    } else {
+                        HStack {
+                            Text(settings.deviceName.isEmpty ? "Unnamed device" : settings.deviceName)
+                            Button("Forget") {
+                                settings.deviceID = nil
+                                settings.deviceName = ""
+                            }
+                        }
+                    }
+                }
+                Text("Hold your iPhone or Apple Watch right next to the Mac. It should be at the top of the list, with the strongest signal.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Show only Apple devices", isOn: $appleOnly)
+                DeviceList(appleOnly: appleOnly)
+            }
+
+            Section("When to lock") {
+                LabeledContent("Current signal") {
+                    Text(controller.smoothedRSSI.map { "\($0) dBm" } ?? "–")
+                        .monospacedDigit()
+                }
+                VStack(alignment: .leading) {
+                    Slider(value: lockRSSIBinding, in: -100 ... -50, step: 1) {
+                        Text("Lock below")
+                    }
+                    Text("Lock when the signal is \(settings.lockRSSI) dBm or weaker. Higher (for example -70) locks closer to the Mac; lower (for example -90) lets you walk further away.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Slider(value: $settings.lockDelay, in: 0 ... 60, step: 1) {
+                    Text("After \(Int(settings.lockDelay)) s away")
+                }
+                Toggle("Also lock when the device is out of range", isOn: $settings.lockWhenSignalLost)
+                if settings.lockWhenSignalLost {
+                    Slider(value: $settings.signalLostTimeout, in: 10 ... 300, step: 5) {
+                        Text("After \(Int(settings.signalLostTimeout)) s without signal")
+                    }
+                }
+            }
+
+            Section("General") {
+                Toggle("Enabled", isOn: $settings.isEnabled)
+                Toggle("Open at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { enabled in
+                        setLaunchAtLogin(enabled)
+                    }
+                if let loginItemError {
+                    Text(loginItemError).font(.caption).foregroundStyle(.red)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480, height: 640)
+        .onAppear { bluetooth.beginDiscovery() }
+        .onDisappear { bluetooth.endDiscovery() }
+    }
+
+    private var lockRSSIBinding: Binding<Double> {
+        Binding(
+            get: { Double(settings.lockRSSI) },
+            set: { settings.lockRSSI = Int($0) }
+        )
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            loginItemError = nil
+        } catch {
+            loginItemError = error.localizedDescription
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+}
+
+private struct DeviceList: View {
+    let appleOnly: Bool
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var bluetooth: BluetoothMonitor
+
+    var body: some View {
+        let devices = bluetooth.nearbyDevices.filter { !appleOnly || $0.isApple }
+        if devices.isEmpty {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Looking for devices…").foregroundStyle(.secondary)
+            }
+        } else {
+            ForEach(devices.prefix(12)) { device in
+                HStack {
+                    Image(systemName: device.id == settings.deviceID ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(device.id == settings.deviceID ? Color.accentColor : Color.secondary)
+                    VStack(alignment: .leading) {
+                        Text(device.displayName)
+                        Text(device.id.uuidString.prefix(8))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(device.rssi) dBm")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Button("Use") {
+                        settings.deviceName = device.name ?? ""
+                        settings.deviceID = device.id
+                    }
+                    .disabled(device.id == settings.deviceID)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,83 @@
+import AppKit
+import SwiftUI
+
+/// The panel shown when clicking the menu bar icon.
+struct MenuContentView: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var bluetooth: BluetoothMonitor
+    @EnvironmentObject private var controller: LockController
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: $settings.isEnabled) {
+                Text("MacBook Lock").font(.headline)
+            }
+            .toggleStyle(.switch)
+
+            Divider()
+
+            if settings.deviceID == nil {
+                Text("No device chosen. Open Settings and pick your iPhone or Apple Watch.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                LabeledContent("Device", value: deviceName)
+                LabeledContent("Status", value: controller.status.text)
+                LabeledContent("Connection", value: bluetooth.isConnected ? "Connected" : "Advertisements only")
+                if controller.isPaused, let until = controller.pausedUntil {
+                    LabeledContent("Paused until", value: until.formatted(date: .omitted, time: .shortened))
+                }
+                if let last = controller.lastLock {
+                    LabeledContent("Last lock") {
+                        Text("\(last.date.formatted(date: .omitted, time: .shortened)), \(last.reason.text)")
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            }
+
+            if bluetooth.managerState == .poweredOff {
+                Label("Bluetooth is off", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else if bluetooth.authorization == .denied {
+                Label("Bluetooth access denied. Allow it in System Settings › Privacy & Security › Bluetooth.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            HStack {
+                if controller.isPaused {
+                    Button("Resume") { controller.resume() }
+                } else {
+                    Menu("Pause") {
+                        Button("15 minutes") { controller.pause(for: 15 * 60) }
+                        Button("1 hour") { controller.pause(for: 60 * 60) }
+                        Button("4 hours") { controller.pause(for: 4 * 60 * 60) }
+                    }
+                    .fixedSize()
+                }
+                Spacer()
+                Button("Lock Now") { controller.lockNow() }
+            }
+
+            HStack {
+                Button("Settings…") {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "settings")
+                }
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private var deviceName: String {
+        if let name = bluetooth.connectedName, !name.isEmpty { return name }
+        return settings.deviceName.isEmpty ? "Unnamed device" : settings.deviceName
+    }
+}
