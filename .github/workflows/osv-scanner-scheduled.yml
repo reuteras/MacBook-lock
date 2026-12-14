@@ -1,0 +1,35 @@
+---
+# Same setup as reuteras/malir, from https://google.github.io/osv-scanner/github-action/
+name: OSV-Scanner Scheduled Scan
+
+on:
+  schedule:
+    - cron: "40 3 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  # Required to upload SARIF file to CodeQL. See: https://github.com/github/codeql-action/issues/2117
+  actions: read
+  # The reusable workflow asks for this even when upload-sarif is false.
+  security-events: write
+  # Only need to read contents
+  contents: read
+
+jobs:
+  scan-scheduled:
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      # The app has no third-party dependencies yet, so there is no Package.resolved to
+      # scan. Without this flag osv-scanner exits with "No package sources found" and the
+      # job fails. Once dependencies are added, their Package.resolved is scanned.
+      scan-args: |-
+        --allow-no-lockfiles
+        -r
+        ./
+      # Uploading to Security > Code scanning needs GitHub Advanced Security on a private
+      # repository. Results are still in the job log and the "OSV Scanner SARIF file"
+      # artifact, and the job fails if a vulnerability is found. Set to true if the
+      # repository becomes public (as malir is) or gets Advanced Security.
+      upload-sarif: false
