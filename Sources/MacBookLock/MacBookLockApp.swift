@@ -37,6 +37,7 @@ struct MacBookLockApp: App {
     }
 
     private var menuBarSymbol: String {
+        if controller.overrideState.blocksLocking { return "lock.slash" }
         guard controller.isActive else { return "lock.open" }
         switch controller.status {
         case .near: return "lock.shield"
