@@ -133,16 +133,17 @@ secrets; the list is at the top of `.github/workflows/release.yml`.
 
 ## Project layout
 
-| Path                       | Contents                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------ |
-| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers). Platform independent.      |
-| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux).          |
-| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI.    |
-| `Resources/Info.plist`     | App bundle settings, including the Bluetooth usage text.                       |
-| `Resources/AppIcon`        | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses. |
-| `scripts/make_icns.py`     | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).     |
-| `scripts/build-app.sh`     | Builds `build/MacBook Lock.app`.                                               |
-| `.github/workflows`        | `build.yml` tests every push; `release.yml` publishes releases from tags.      |
+| Path                       | Contents                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers). Platform independent.                                             |
+| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux).                                                 |
+| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI.                                           |
+| `Resources/Info.plist`     | App bundle settings, including the Bluetooth usage text.                                                              |
+| `Resources/AppIcon`        | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                        |
+| `scripts/make_icns.py`     | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                            |
+| `scripts/build-app.sh`     | Builds `build/MacBook Lock.app`.                                                                                      |
+| `.github/workflows`        | `build.yml` tests every push; `lint.yml` runs super-linter and SwiftLint; `release.yml` publishes releases from tags. |
+| `.swiftlint.yml`           | SwiftLint rules. Run locally with `swiftlint lint --strict`.                                                          |
 
 ## License
 

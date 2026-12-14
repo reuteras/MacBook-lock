@@ -1,0 +1,28 @@
+# SwiftLint configuration. Run locally with `swiftlint lint --strict`.
+included:
+  - Package.swift
+  - Sources
+  - Tests
+excluded:
+  - .build
+
+# Rules beyond the defaults that catch real mistakes without much noise.
+opt_in_rules:
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - implicit_return
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+
+implicit_return:
+  included:
+    - closure
+    - getter
+
+line_length:
+  warning: 120
+  error: 160
+  ignores_urls: true

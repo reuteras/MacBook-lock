@@ -40,7 +40,8 @@ struct MenuContentView: View {
             switch controller.overrideState {
             case .active:
                 Label(
-                    "Automatic locking is off: \(OverrideSwitch.name) exists in iCloud Drive. Remove it to turn locking back on.",
+                    "Automatic locking is off: \(OverrideSwitch.name) exists in iCloud Drive. "
+                        + "Remove it to turn locking back on.",
                     systemImage: "lock.slash"
                 )
                     .foregroundStyle(.red)

@@ -101,7 +101,7 @@ final class FileLogTests: XCTestCase {
 
     func testRotatesWhenFull() throws {
         let log = FileLog(url: directory.appendingPathComponent("test.log"), maxBytes: 200)
-        for i in 0..<20 { log.write("line \(i) with some padding to fill the file") }
+        for index in 0..<20 { log.write("line \(index) with some padding to fill the file") }
         let current = try String(contentsOf: log.url, encoding: .utf8)
         let rotated = try String(contentsOf: log.rotatedURL, encoding: .utf8)
         XCTAssertLessThanOrEqual(current.utf8.count, 200)
@@ -112,7 +112,7 @@ final class FileLogTests: XCTestCase {
 
     func testConcurrentWritesAreAllKept() throws {
         let log = FileLog(url: directory.appendingPathComponent("test.log"))
-        DispatchQueue.concurrentPerform(iterations: 100) { i in log.write("entry \(i)") }
+        DispatchQueue.concurrentPerform(iterations: 100) { index in log.write("entry \(index)") }
         let text = try String(contentsOf: log.url, encoding: .utf8)
         XCTAssertEqual(text.split(separator: "\n").count, 100)
     }

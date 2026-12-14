@@ -4,11 +4,11 @@ import PackageDescription
 var targets: [Target] = [
     // Pure decision logic. No Apple-only frameworks, so it builds and tests anywhere.
     .target(name: "ProximityCore"),
-    .testTarget(name: "ProximityCoreTests", dependencies: ["ProximityCore"]),
+    .testTarget(name: "ProximityCoreTests", dependencies: ["ProximityCore"])
 ]
 
 var products: [Product] = [
-    .library(name: "ProximityCore", targets: ["ProximityCore"]),
+    .library(name: "ProximityCore", targets: ["ProximityCore"])
 ]
 
 #if os(macOS)

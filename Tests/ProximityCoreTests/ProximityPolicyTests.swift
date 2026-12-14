@@ -3,7 +3,7 @@ import XCTest
 @testable import ProximityCore
 
 final class ProximityPolicyTests: XCTestCase {
-    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private let start = Date(timeIntervalSince1970: 1_000_000)
 
     private func makePolicy(
         lockRSSI: Int = -80,
@@ -21,13 +21,13 @@ final class ProximityPolicyTests: XCTestCase {
         ))
     }
 
-    private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
 
     func testStartsSearchingAndNeverLocksWithoutSignal() {
         var policy = makePolicy()
         XCTAssertEqual(policy.status, .searching)
-        for s in stride(from: 0.0, through: 120, by: 1) {
-            XCTAssertEqual(policy.tick(at: at(s)), .none)
+        for second in stride(from: 0.0, through: 120, by: 1) {
+            XCTAssertEqual(policy.tick(at: at(second)), .none)
         }
         XCTAssertFalse(policy.isArmed)
     }
@@ -41,8 +41,8 @@ final class ProximityPolicyTests: XCTestCase {
 
     func testDoesNotLockWhenFarFromTheStart() {
         var policy = makePolicy()
-        for s in 0..<60 {
-            XCTAssertEqual(policy.record(rssi: -95, at: at(Double(s))), .none)
+        for second in 0..<60 {
+            XCTAssertEqual(policy.record(rssi: -95, at: at(Double(second))), .none)
         }
         XCTAssertEqual(policy.status, .far(rssi: -95))
     }
@@ -106,8 +106,8 @@ final class ProximityPolicyTests: XCTestCase {
     func testLostTimeoutZeroDisablesLostLock() {
         var policy = makePolicy(lostTimeout: 0)
         _ = policy.record(rssi: -50, at: at(0))
-        for s in 1...300 {
-            XCTAssertEqual(policy.tick(at: at(Double(s))), .none)
+        for second in 1...300 {
+            XCTAssertEqual(policy.tick(at: at(Double(second))), .none)
         }
         XCTAssertEqual(policy.status, .lost)
     }
@@ -124,7 +124,7 @@ final class ProximityPolicyTests: XCTestCase {
 
     func testSmoothingIgnoresSingleSpike() {
         var policy = makePolicy(lockDelay: 0, window: 5)
-        for s in 0..<5 { _ = policy.record(rssi: -60, at: at(Double(s))) }
+        for second in 0..<5 { _ = policy.record(rssi: -60, at: at(Double(second))) }
         // One terrible reading averages to -66: still near.
         XCTAssertEqual(policy.record(rssi: -90, at: at(5)), .none)
         XCTAssertEqual(policy.smoothedRSSI, -66)
@@ -158,8 +158,8 @@ final class ProximityPolicyTests: XCTestCase {
 
     func testShrinkingWindowDropsOldSamples() {
         var policy = makePolicy(window: 5)
-        for (i, v) in [-40, -50, -60, -70, -80].enumerated() {
-            _ = policy.record(rssi: v, at: at(Double(i)))
+        for (index, rssi) in [-40, -50, -60, -70, -80].enumerated() {
+            _ = policy.record(rssi: rssi, at: at(Double(index)))
         }
         policy.configuration.smoothingWindow = 2
         XCTAssertEqual(policy.smoothedRSSI, -75)
