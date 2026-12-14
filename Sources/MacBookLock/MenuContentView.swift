@@ -91,6 +91,11 @@ struct MenuContentView: View {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "settings")
                 }
+                Button("Measure Signal…") {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "measure")
+                }
+                .disabled(settings.deviceID == nil)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }

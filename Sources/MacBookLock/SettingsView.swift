@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var bluetooth: BluetoothMonitor
     @EnvironmentObject private var controller: LockController
+    @Environment(\.openWindow) private var openWindow
 
     @State private var appleOnly = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -41,8 +42,12 @@ struct SettingsView: View {
 
             Section("When to lock") {
                 LabeledContent("Current signal") {
-                    Text(controller.smoothedRSSI.map { "\($0) dBm" } ?? "–")
-                        .monospacedDigit()
+                    HStack {
+                        Text(controller.smoothedRSSI.map { "\($0) dBm" } ?? "–")
+                            .monospacedDigit()
+                        Button("Measure…") { openWindow(id: "measure") }
+                            .disabled(settings.deviceID == nil)
+                    }
                 }
                 VStack(alignment: .leading) {
                     Slider(value: lockRSSIBinding, in: -100 ... -50, step: 1) {

@@ -17,6 +17,14 @@ final class LockController: ObservableObject {
     @Published private(set) var pausedUntil: Date?
     /// The iCloud Drive emergency off switch, re-checked every few seconds and before every lock.
     @Published private(set) var overrideState: OverrideSwitch.State = .inactive
+    /// True while the signal is being measured: you are walking away on purpose.
+    @Published var isMeasuringSignal = false {
+        didSet {
+            guard isMeasuringSignal != oldValue else { return }
+            AppLog.info(isMeasuringSignal ? "Signal measurement started: automatic locking paused"
+                : "Signal measurement ended")
+        }
+    }
 
     let settings: AppSettings
     let bluetooth: BluetoothMonitor
@@ -183,6 +191,7 @@ final class LockController: ObservableObject {
             return
         }
         guard settings.isEnabled else { return AppLog.info("Lock skipped (\(reason.text)): disabled") }
+        guard !isMeasuringSignal else { return AppLog.info("Lock skipped (\(reason.text)): measuring signal") }
         guard !isPaused else { return AppLog.info("Lock skipped (\(reason.text)): paused") }
         guard settings.deviceID != nil else { return }
         guard !screenLocked else { return AppLog.info("Lock skipped (\(reason.text)): screen already locked") }
