@@ -61,8 +61,13 @@ Bluetooth access the first time; allow it. (After rebuilding you may be asked ag
 1. Click the lock icon in the menu bar, then **Settings…**.
 2. Hold your iPhone or Apple Watch right next to the Mac. Your device should be at the top
    of the list, with the strongest signal (for example -40 dBm). Click **Use**.
-3. Walk to where you want the Mac to lock and look at **Current signal** in Settings (or the
-   status in the menu). Set **Lock below** slightly above that value.
+3. Click **Measure Signal…** in the menu (or **Measure…** in Settings). The window shows
+   the current signal in large numbers you can read from across the room: green when near,
+   orange close to the threshold, red where it would lock. Click **Measure**, walk to the
+   spot where the Mac should lock within 10 seconds, and stand still while it measures for
+   10 seconds. A sound marks the start and the end. Back at the Mac, click **Use … dBm** to
+   set the suggested threshold (a few dB above the average at that spot, so it locks there
+   reliably). Automatic locking is paused while it measures.
 4. Turn on **Open at login**.
 
 From the menu bar you can also pause the app (for 15 minutes, 1 hour or 4 hours) and lock

@@ -6,6 +6,7 @@ struct MacBookLockApp: App {
     @StateObject private var settings: AppSettings
     @StateObject private var bluetooth: BluetoothMonitor
     @StateObject private var controller: LockController
+    @StateObject private var measure: MeasureModel
 
     init() {
         let settings = AppSettings()
@@ -14,6 +15,7 @@ struct MacBookLockApp: App {
         _settings = StateObject(wrappedValue: settings)
         _bluetooth = StateObject(wrappedValue: bluetooth)
         _controller = StateObject(wrappedValue: controller)
+        _measure = StateObject(wrappedValue: MeasureModel(bluetooth: bluetooth, controller: controller))
     }
 
     var body: some Scene {
@@ -32,6 +34,15 @@ struct MacBookLockApp: App {
                 .environmentObject(settings)
                 .environmentObject(bluetooth)
                 .environmentObject(controller)
+        }
+        .windowResizability(.contentSize)
+
+        Window("Measure Signal", id: "measure") {
+            MeasureView()
+                .environmentObject(settings)
+                .environmentObject(bluetooth)
+                .environmentObject(controller)
+                .environmentObject(measure)
         }
         .windowResizability(.contentSize)
     }
