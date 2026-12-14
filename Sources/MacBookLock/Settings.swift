@@ -23,7 +23,7 @@ final class AppSettings: ObservableObject {
             Keys.lockWhenLost: true,
             Keys.lostTimeout: 60.0,
             Keys.deviceName: "",
-            Keys.notifyOnLock: true,
+            Keys.notifyOnLock: true
         ])
         isEnabled = defaults.bool(forKey: Keys.enabled)
         deviceID = defaults.string(forKey: Keys.deviceID).flatMap(UUID.init(uuidString:))

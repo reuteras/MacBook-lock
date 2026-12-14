@@ -94,8 +94,9 @@ final class LockController: ObservableObject {
     }
 
     func pause(for interval: TimeInterval) {
-        pausedUntil = Date().addingTimeInterval(interval)
-        AppLog.info("Paused until \(pausedUntil!)")
+        let until = Date().addingTimeInterval(interval)
+        pausedUntil = until
+        AppLog.info("Paused until \(until)")
     }
 
     func resume() {
@@ -108,8 +109,10 @@ final class LockController: ObservableObject {
     private func settingsChanged() {
         let configuration = settings.proximityConfiguration
         if configuration != policy.configuration {
+            let lostTimeout = configuration.signalLostTimeout
+            let lostText = lostTimeout > 0 ? "after \(Int(lostTimeout)) s" : "off"
             AppLog.info("Settings: lock at \(configuration.lockRSSI) dBm after \(Int(configuration.lockDelay)) s; "
-                + "out-of-range lock \(configuration.signalLostTimeout > 0 ? "after \(Int(configuration.signalLostTimeout)) s" : "off")")
+                + "out-of-range lock \(lostText)")
             policy.configuration = configuration
         }
         if settings.deviceID != monitoredID {
@@ -117,7 +120,8 @@ final class LockController: ObservableObject {
             policy.reset()
             bluetooth.monitor(monitoredID)
             if let id = monitoredID {
-                AppLog.info("Following device \(settings.deviceName.isEmpty ? "(unnamed)" : settings.deviceName) [\(id.uuidString)]")
+                let name = settings.deviceName.isEmpty ? "(unnamed)" : settings.deviceName
+                AppLog.info("Following device \(name) [\(id.uuidString)]")
             } else {
                 AppLog.info("No device chosen")
             }
@@ -172,7 +176,8 @@ final class LockController: ObservableObject {
                 notifiedOverrideBlock = true
                 Notifier.post(
                     title: "MacBook Lock is overridden",
-                    body: "Did not lock the screen (\(reason.text)) because \(OverrideSwitch.name) exists in iCloud Drive."
+                    body: "Did not lock the screen (\(reason.text)) because "
+                        + "\(OverrideSwitch.name) exists in iCloud Drive."
                 )
             }
             return

@@ -10,8 +10,8 @@ enum ScreenLocker {
     /// whatever the "Require password after sleep" setting.
     private static let lockFunction: LockFunction? = {
         let path = "/System/Library/PrivateFrameworks/login.framework/Versions/Current/login"
-        guard let handle = dlopen(path, RTLD_NOW),
-              let symbol = dlsym(handle, "SACLockScreenImmediate") else { return nil }
+        guard let handle = dlopen(path, RTLD_NOW) else { return nil }
+        guard let symbol = dlsym(handle, "SACLockScreenImmediate") else { return nil }
         return unsafeBitCast(symbol, to: LockFunction.self)
     }()
 

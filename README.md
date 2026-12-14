@@ -29,7 +29,7 @@ your "Require password after sleep" setting.
 ## Requirements
 
 - macOS 13 Ventura or later
-- Xcode or the Xcode command line tools (`xcode-select --install`) to build it
+- Xcode or the Xcode command-line tools (`xcode-select --install`) to build it
 - An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
   then recognises the device even though its Bluetooth address changes regularly for privacy.
 
@@ -70,12 +70,12 @@ the screen immediately.
 
 Menu bar icons:
 
-| Icon | Meaning |
-| --- | --- |
-| shield with lock | Device near, guarding |
-| walking figure | Device away, lock countdown running |
-| crossed-out antenna | Searching / out of range |
-| open lock | Disabled, paused or no device chosen |
+| Icon                | Meaning                              |
+| ------------------- | ------------------------------------ |
+| shield with lock    | Device near, guarding                |
+| walking figure      | Device away, lock countdown running  |
+| crossed-out antenna | Searching / out of range             |
+| open lock           | Disabled, paused or no device chosen |
 
 ## Log and notifications
 
@@ -120,29 +120,30 @@ installing that Settings shows "Not present: locking allowed".
 ## Making a release
 
 Push a version tag; the `Release` workflow tests, builds a universal (Apple silicon + Intel)
-app and publishes it as a GitHub release with a zip and its SHA-256:
+app and publishes it as a GitHub release with a ZIP file and its SHA-256:
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Tags with a hyphen (for example `v0.2.0-beta.1`) become pre-releases. The app is ad-hoc
+Tags with a hyphen (for example `v0.2.0-beta.1`) become prereleases. The app is ad-hoc
 signed unless you add a Developer ID certificate and notarization credentials as repository
 secrets; the list is at the top of `.github/workflows/release.yml`.
 
 ## Project layout
 
-| Path | Contents |
-| --- | --- |
-| `Sources/ProximityCore` | The decision logic (smoothing, thresholds, timers). Platform independent. |
-| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux). |
-| `Sources/MacBookLock` | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI. |
-| `Resources/Info.plist` | App bundle settings, including the Bluetooth usage text. |
-| `Resources/AppIcon` | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses. |
-| `scripts/make-icns.py` | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside). |
-| `scripts/build-app.sh` | Builds `build/MacBook Lock.app`. |
-| `.github/workflows` | `build.yml` tests every push; `release.yml` publishes releases from tags. |
+| Path                       | Contents                                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers). Platform independent.                                                                                                                              |
+| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux).                                                                                                                                  |
+| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI.                                                                                                                            |
+| `Resources/Info.plist`     | App bundle settings, including the Bluetooth usage text.                                                                                                                                               |
+| `Resources/AppIcon`        | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                                                                                                         |
+| `scripts/make_icns.py`     | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                                                                                                             |
+| `scripts/build-app.sh`     | Builds `build/MacBook Lock.app`.                                                                                                                                                                       |
+| `.github/workflows`        | `build.yml` tests every push; `lint.yml` runs super-linter and SwiftLint; `osv-scanner-scheduled.yml` checks dependencies for known vulnerabilities daily; `release.yml` publishes releases from tags. |
+| `.swiftlint.yml`           | SwiftLint rules. Run locally with `swiftlint lint --strict`.                                                                                                                                           |
 
 ## License
 

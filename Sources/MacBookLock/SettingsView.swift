@@ -28,7 +28,10 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Text("Hold your iPhone or Apple Watch right next to the Mac. It should be at the top of the list, with the strongest signal.")
+                Text("""
+                    Hold your iPhone or Apple Watch right next to the Mac. It should be at the top \
+                    of the list, with the strongest signal.
+                    """)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -45,7 +48,10 @@ struct SettingsView: View {
                     Slider(value: lockRSSIBinding, in: -100 ... -50, step: 1) {
                         Text("Lock below")
                     }
-                    Text("Lock when the signal is \(settings.lockRSSI) dBm or weaker. Higher (for example -70) locks closer to the Mac; lower (for example -90) lets you walk further away.")
+                    Text("""
+                        Lock when the signal is \(settings.lockRSSI) dBm or weaker. Higher (for example -70) \
+                        locks closer to the Mac; lower (for example -90) lets you walk further away.
+                        """)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -81,7 +87,12 @@ struct SettingsView: View {
             }
 
             Section("Emergency override") {
-                Text("If MacBook Lock ever locks the Mac when it should not, create a folder (or file) named **\(OverrideSwitch.name)** at the top level of iCloud Drive, for example from the Files app on your iPhone. While it exists, the app never locks automatically. It checks right before every lock.")
+                Text("""
+                    If MacBook Lock ever locks the Mac when it should not, create a folder (or file) \
+                    named **\(OverrideSwitch.name)** at the top level of iCloud Drive, for example from \
+                    the Files app on your iPhone. While it exists, the app never locks automatically. \
+                    It checks right before every lock.
+                    """)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 LabeledContent("Status") {

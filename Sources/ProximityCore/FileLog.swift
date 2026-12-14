@@ -41,8 +41,8 @@ public final class FileLog: @unchecked Sendable {
         let manager = FileManager.default
         try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        if let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? Int,
-           size + data.count > maxBytes, size > 0 {
+        let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0
+        if size > 0, size + data.count > maxBytes {
             try? manager.removeItem(at: rotatedURL)
             try manager.moveItem(at: url, to: rotatedURL)
         }
