@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build MacBook Lock.app into ./build. Needs macOS 13+ and the Xcode command line tools.
+# Build MacBook Lock.app into ./build. Needs macOS 13+ and the Xcode command-line tools.
 #   scripts/build-app.sh            # build for this Mac
 #   scripts/build-app.sh universal  # build for Apple silicon and Intel (needs full Xcode)
 # Environment:

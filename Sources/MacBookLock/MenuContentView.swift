@@ -39,13 +39,17 @@ struct MenuContentView: View {
 
             switch controller.overrideState {
             case .active:
-                Label("Automatic locking is off: \(OverrideSwitch.name) exists in iCloud Drive. Remove it to turn locking back on.",
-                      systemImage: "lock.slash")
+                Label(
+                    "Automatic locking is off: \(OverrideSwitch.name) exists in iCloud Drive. Remove it to turn locking back on.",
+                    systemImage: "lock.slash"
+                )
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             case .unreadable:
-                Label("Cannot check iCloud Drive for the override. See Settings.",
-                      systemImage: "exclamationmark.icloud")
+                Label(
+                    "Cannot check iCloud Drive for the override. See Settings.",
+                    systemImage: "exclamationmark.icloud"
+                )
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             case .inactive:
@@ -56,8 +60,10 @@ struct MenuContentView: View {
                 Label("Bluetooth is off", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             } else if bluetooth.authorization == .denied {
-                Label("Bluetooth access denied. Allow it in System Settings › Privacy & Security › Bluetooth.",
-                      systemImage: "exclamationmark.triangle")
+                Label(
+                    "Bluetooth access denied. Allow it in System Settings › Privacy & Security › Bluetooth.",
+                    systemImage: "exclamationmark.triangle"
+                )
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -1,0 +1,32 @@
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  super-linter:
+    name: Super-linter
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      # Report each linter as a commit status on the pull request.
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Super-linter needs the history to work out which files changed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Super-linter
+        uses: super-linter/super-linter/slim@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: main
+          # The repository is small: lint everything, not only the changed files.
+          VALIDATE_ALL_CODEBASE: true

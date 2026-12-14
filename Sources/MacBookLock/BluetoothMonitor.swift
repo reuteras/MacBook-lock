@@ -164,8 +164,8 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     }
 
     private static func isApple(_ advertisementData: [String: Any]) -> Bool {
-        guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
-              data.count >= 2 else { return false }
+        guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data else { return false }
+        guard data.count >= 2 else { return false }
         let companyID = UInt16(data[data.startIndex]) | (UInt16(data[data.startIndex + 1]) << 8)
         return companyID == appleCompanyID
     }
