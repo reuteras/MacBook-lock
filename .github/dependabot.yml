@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # GitHub Actions used in .github/workflows. The actions are pinned to commit SHAs;
+  # Dependabot updates the SHA and the version comment next to it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+    groups:
+      # One pull request for all minor and patch updates; major versions get their own.
+      github-actions:
+        update-types:
+          - minor
+          - patch
