@@ -1,4 +1,5 @@
 import AppKit
+import ProximityCore
 import SwiftUI
 
 /// The panel shown when clicking the menu bar icon.
@@ -34,6 +35,21 @@ struct MenuContentView: View {
                             .multilineTextAlignment(.trailing)
                     }
                 }
+            }
+
+            switch controller.overrideState {
+            case .active:
+                Label("Automatic locking is off: \(OverrideSwitch.name) exists in iCloud Drive. Remove it to turn locking back on.",
+                      systemImage: "lock.slash")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .unreadable:
+                Label("Cannot check iCloud Drive for the override. See Settings.",
+                      systemImage: "exclamationmark.icloud")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .inactive:
+                EmptyView()
             }
 
             if bluetooth.managerState == .poweredOff {

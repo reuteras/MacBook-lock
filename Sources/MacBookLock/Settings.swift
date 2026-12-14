@@ -12,6 +12,7 @@ final class AppSettings: ObservableObject {
     @Published var lockDelay: Double { didSet { defaults.set(lockDelay, forKey: Keys.lockDelay) } }
     @Published var lockWhenSignalLost: Bool { didSet { defaults.set(lockWhenSignalLost, forKey: Keys.lockWhenLost) } }
     @Published var signalLostTimeout: Double { didSet { defaults.set(signalLostTimeout, forKey: Keys.lostTimeout) } }
+    @Published var notifyOnLock: Bool { didSet { defaults.set(notifyOnLock, forKey: Keys.notifyOnLock) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -22,6 +23,7 @@ final class AppSettings: ObservableObject {
             Keys.lockWhenLost: true,
             Keys.lostTimeout: 60.0,
             Keys.deviceName: "",
+            Keys.notifyOnLock: true,
         ])
         isEnabled = defaults.bool(forKey: Keys.enabled)
         deviceID = defaults.string(forKey: Keys.deviceID).flatMap(UUID.init(uuidString:))
@@ -30,6 +32,7 @@ final class AppSettings: ObservableObject {
         lockDelay = defaults.double(forKey: Keys.lockDelay)
         lockWhenSignalLost = defaults.bool(forKey: Keys.lockWhenLost)
         signalLostTimeout = defaults.double(forKey: Keys.lostTimeout)
+        notifyOnLock = defaults.bool(forKey: Keys.notifyOnLock)
     }
 
     var proximityConfiguration: ProximityConfiguration {
@@ -50,5 +53,6 @@ final class AppSettings: ObservableObject {
         static let lockDelay = "lockDelay"
         static let lockWhenLost = "lockWhenSignalLost"
         static let lostTimeout = "signalLostTimeout"
+        static let notifyOnLock = "notifyOnLock"
     }
 }

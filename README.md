@@ -77,6 +77,38 @@ Menu bar icons:
 | crossed-out antenna | Searching / out of range |
 | open lock | Disabled, paused or no device chosen |
 
+## Log and notifications
+
+Everything the app does is logged: start, device chosen, Bluetooth connects and disconnects,
+near/away changes, every lock with its reason, and every lock it skipped and why (disabled,
+paused, already locked, override).
+
+- File: `~/Library/Logs/MacBookLock/MacBookLock.log` (kept under 1 MB, the previous one is
+  `MacBookLock.log.1`). Settings has buttons to open it or show it in Finder; Console.app
+  also lists it under Log Reports.
+- System log: `log stream --predicate 'subsystem == "io.github.reuteras.MacBookLock"'`
+
+After each lock the app posts a notification ("MacBook locked … device moved away"), so you
+see on the lock screen why the Mac was locked. Turn it off in Settings. macOS asks once for
+permission to show notifications.
+
+## Emergency override (iCloud Drive)
+
+In case a bug makes the app lock the Mac when it should not, there is an off switch you can
+use even when you cannot get into the Mac:
+
+1. On your iPhone open **Files › iCloud Drive** and create a folder named
+   **`MacBookLock-disable`** at the top level. (A file with that name works too.)
+2. Once iCloud has synced it to the Mac, the app stops locking automatically. It checks for the
+   override every 5 seconds and again right before every lock. The menu bar icon changes to a
+   crossed-out lock, and the menu says why.
+3. Delete the folder to turn automatic locking back on.
+
+**Lock Now** in the menu still works while the override exists. If the app cannot look in
+iCloud Drive (iCloud Drive off, or macOS asked for permission and it was denied), it keeps
+locking as normal and shows a warning in the menu and in Settings, so check once after
+installing that Settings shows "Not present: locking allowed".
+
 ## Tips and limitations
 
 - Signal strength depends on walls, your body and where the phone is. Expect to tune the

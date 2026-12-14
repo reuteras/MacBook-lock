@@ -141,12 +141,25 @@ final class BluetoothMonitor: NSObject, ObservableObject {
 
     private func handleDisconnect(_ peripheral: CBPeripheral) {
         guard peripheral.identifier == targetID else { return }
+        if isConnected { AppLog.info("Disconnected from \(peripheral.name ?? "device")") }
         isConnected = false
         stopRSSITimer()
         updateScanning()
         // Try again shortly; the device may have just gone out of range.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.connectIfPossible()
+        }
+    }
+
+    private static func describe(_ state: CBManagerState) -> String {
+        switch state {
+        case .poweredOn: return "on"
+        case .poweredOff: return "off"
+        case .unauthorized: return "not allowed (check Privacy & Security › Bluetooth)"
+        case .unsupported: return "unsupported"
+        case .resetting: return "resetting"
+        case .unknown: return "unknown"
+        @unknown default: return "state \(state.rawValue)"
         }
     }
 
@@ -161,6 +174,7 @@ final class BluetoothMonitor: NSObject, ObservableObject {
 extension BluetoothMonitor: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         managerState = central.state
+        AppLog.info("Bluetooth state: \(Self.describe(central.state))")
         if central.state == .poweredOn {
             connectIfPossible()
             updateScanning()
@@ -212,6 +226,7 @@ extension BluetoothMonitor: CBCentralManagerDelegate {
         }
         isConnected = true
         connectedName = peripheral.name
+        AppLog.info("Connected to \(peripheral.name ?? "device") [\(peripheral.identifier.uuidString)]")
         startRSSITimer()
         updateScanning()
     }

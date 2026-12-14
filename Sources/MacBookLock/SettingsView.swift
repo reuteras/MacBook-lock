@@ -1,3 +1,5 @@
+import AppKit
+import ProximityCore
 import ServiceManagement
 import SwiftUI
 
@@ -59,6 +61,43 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Notifications and log") {
+                Toggle("Show a notification when the screen is locked", isOn: $settings.notifyOnLock)
+                    .onChange(of: settings.notifyOnLock) { enabled in
+                        if enabled { Notifier.requestAuthorization() }
+                    }
+                LabeledContent("Log file") {
+                    HStack {
+                        Button("Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([AppLog.file.url])
+                        }
+                        Button("Open") { NSWorkspace.shared.open(AppLog.file.url) }
+                    }
+                }
+                Text(AppLog.file.url.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+
+            Section("Emergency override") {
+                Text("If MacBook Lock ever locks the Mac when it should not, create a folder (or file) named **\(OverrideSwitch.name)** at the top level of iCloud Drive, for example from the Files app on your iPhone. While it exists, the app never locks automatically. It checks right before every lock.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent("Status") {
+                    switch controller.overrideState {
+                    case .inactive:
+                        Text("Not present: locking allowed").foregroundStyle(.secondary)
+                    case .active:
+                        Text("Present: automatic locking off").foregroundStyle(.red)
+                    case .unreadable(let reason):
+                        Text("Cannot check: \(reason)")
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+            }
+
             Section("General") {
                 Toggle("Enabled", isOn: $settings.isEnabled)
                 Toggle("Open at login", isOn: $launchAtLogin)
@@ -71,7 +110,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 640)
+        .frame(width: 480, height: 720)
         .onAppear { bluetooth.beginDiscovery() }
         .onDisappear { bluetooth.endDiscovery() }
     }
