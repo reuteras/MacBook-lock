@@ -33,6 +33,16 @@ your "Require password after sleep" setting.
 - An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
   then recognises the device even though its Bluetooth address changes regularly for privacy.
 
+## Download
+
+Ready-built versions are on the [Releases](https://github.com/reuteras/MacBook-lock/releases)
+page. Unzip, move **MacBook Lock** to Applications and open it. If the release notes say the
+build is not notarized, run this once before opening it:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
+```
+
 ## Build and install
 
 ```sh
@@ -75,6 +85,20 @@ Menu bar icons:
   out-of-range timeout. Turn that option off if this is a nuisance.
 - When the Mac sleeps, the timers restart on wake so the device has time to reconnect.
 
+## Making a release
+
+Push a version tag; the `Release` workflow tests, builds a universal (Apple silicon + Intel)
+app and publishes it as a GitHub release with a zip and its SHA-256:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Tags with a hyphen (for example `v0.2.0-beta.1`) become pre-releases. The app is ad-hoc
+signed unless you add a Developer ID certificate and notarization credentials as repository
+secrets; the list is at the top of `.github/workflows/release.yml`.
+
 ## Project layout
 
 | Path | Contents |
@@ -86,6 +110,7 @@ Menu bar icons:
 | `Resources/AppIcon` | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses. |
 | `scripts/make-icns.py` | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside). |
 | `scripts/build-app.sh` | Builds `build/MacBook Lock.app`. |
+| `.github/workflows` | `build.yml` tests every push; `release.yml` publishes releases from tags. |
 
 ## License
 
