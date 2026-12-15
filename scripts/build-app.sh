@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build MacBook Lock.app into ./build. Needs macOS 13+ and the Xcode command-line tools.
-#   scripts/build-app.sh            # build for this Mac
-#   scripts/build-app.sh universal  # build for Apple silicon and Intel (needs full Xcode)
+# The app is for Macs with Apple silicon only (arm64); Intel Macs are not supported.
+#   scripts/build-app.sh
 # Environment:
 #   VERSION=1.2.0            version shown in Finder/About (default: the one in Info.plist)
 #   BUILD_NUMBER=42          CFBundleVersion (default: the one in Info.plist)
@@ -9,13 +9,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-arch_flags=()
-if [[ "${1:-}" == "universal" ]]; then
-    arch_flags=(--arch arm64 --arch x86_64)
-fi
+build_flags=(-c release --product MacBookLock --arch arm64)
+swift build "${build_flags[@]}"
+bin_dir="$(swift build "${build_flags[@]}" --show-bin-path)"
 
-swift build -c release --product MacBookLock ${arch_flags[@]+"${arch_flags[@]}"}
-bin_dir="$(swift build -c release --product MacBookLock ${arch_flags[@]+"${arch_flags[@]}"} --show-bin-path)"
+archs="$(lipo -archs "$bin_dir/MacBookLock")"
+if [[ "$archs" != "arm64" ]]; then
+    echo "Expected an arm64-only binary, got: $archs" >&2
+    exit 1
+fi
 
 app="build/MacBook Lock.app"
 rm -rf "$app"
