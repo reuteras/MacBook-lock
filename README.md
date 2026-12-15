@@ -125,13 +125,19 @@ installing that Settings shows "Not present: locking allowed".
 
 ## Making a release
 
-Push a version tag; the `Release` workflow tests, builds the app for Apple silicon
-and publishes it as a GitHub release with a ZIP file and its SHA-256:
+The `Release` workflow tests, builds the app for Apple silicon and publishes it as a
+GitHub release with a ZIP file and its SHA-256. Start it either way:
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
+- **From the Actions tab** (works in the GitHub mobile app too): open **Actions → Release →
+  Run workflow**, keep the branch on `main`, enter a version such as `0.1.0` and run it. The
+  tag `v0.1.0` is created on the commit that was built. The run stops early if the tag
+  already exists.
+- **By pushing a tag:**
+
+  ```sh
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
 
 Tags with a hyphen (for example `v0.2.0-beta.1`) become prereleases. The app is ad-hoc
 signed unless you add a Developer ID certificate and notarization credentials as repository

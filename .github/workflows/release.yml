@@ -1,7 +1,9 @@
 name: Release
 
-# Push a tag like v0.2.0 to build the app (Apple silicon) and publish it as a GitHub release:
-#   git tag v0.2.0 && git push origin v0.2.0
+# Builds the app (Apple silicon) and publishes it as a GitHub release. Two ways to start it:
+#   - From the Actions tab (also works in the GitHub mobile app): Release > Run workflow,
+#     on main, with a version like 0.2.0. The tag v0.2.0 is created on that commit.
+#   - Push a tag: git tag v0.2.0 && git push origin v0.2.0
 #
 # Without secrets the app is ad-hoc signed. To sign with a Developer ID and notarize it,
 # add these repository secrets (Settings > Secrets and variables > Actions):
@@ -15,6 +17,13 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      # checkov:skip=CKV_GHA_7:The input only sets the version number, after a strict format check. The source is always the head of main.
+      version:
+        description: "Version to release, e.g. 0.2.0 (a hyphen, as in 0.2.0-beta.1, makes a prerelease)"
+        required: true
+        type: string
   # Dry run (build and upload, no release) when the release process itself changes.
   pull_request:
     paths:
@@ -40,14 +49,35 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Version from tag
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::Run the release from main, not $GITHUB_REF_NAME."
+              exit 1
+            fi
+            tag="v${INPUT_VERSION#v}"
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::'$INPUT_VERSION' is not a version like 0.2.0 or 0.2.0-beta.1."
+              exit 1
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+              echo "::error::Tag $tag already exists. Pick a new version."
+              exit 1
+            fi
+            publish=true
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             tag="$GITHUB_REF_NAME"
+            publish=true
           else
             tag="v0.0.0-dryrun"
           fi
           {
+            echo "PUBLISH=$publish"
             echo "TAG=$tag"
             echo "VERSION=${tag#v}"
             echo "BUILD_NUMBER=${GITHUB_RUN_NUMBER}"
@@ -57,7 +87,7 @@ jobs:
         run: swift test
 
       - name: Import signing certificate
-        if: env.MACOS_CERTIFICATE != '' && github.ref_type == 'tag'
+        if: env.MACOS_CERTIFICATE != '' && env.PUBLISH == 'true'
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           keychain_password="$(uuidgen)"
@@ -81,7 +111,7 @@ jobs:
         run: scripts/build-app.sh
 
       - name: Notarize
-        if: env.MACOS_CERTIFICATE != '' && env.NOTARY_PASSWORD != '' && github.ref_type == 'tag'
+        if: env.MACOS_CERTIFICATE != '' && env.NOTARY_PASSWORD != '' && env.PUBLISH == 'true'
         run: |
           ditto -c -k --keepParent "build/MacBook Lock.app" build/notarize.zip
           xcrun notarytool submit build/notarize.zip --wait \
@@ -104,14 +134,14 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
 
       - name: Upload dry-run build
-        if: github.ref_type != 'tag'
+        if: env.PUBLISH != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-dry-run
           path: build/${{ env.ZIP }}
 
       - name: Publish release
-        if: github.ref_type == 'tag'
+        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -123,6 +153,8 @@ jobs:
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           printf '%s\n\nRequires a Mac with Apple silicon (M1 or later) and macOS 14 or later. Intel Macs are not supported.\n' "$note" > build/notes.md
-          gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" \
+          # For a tag push the tag exists; for a run from the Actions tab this creates it on
+          # the commit that was built. (A tag made with this token does not start the workflow again.)
+          gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" --target "$GITHUB_SHA" \
             --title "MacBook Lock $VERSION" --notes-file build/notes.md --generate-notes \
             ${prerelease[@]+"${prerelease[@]}"}
