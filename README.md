@@ -28,6 +28,7 @@ your "Require password after sleep" setting.
 
 ## Requirements
 
+- A Mac with Apple silicon (M1 or later). Intel Macs are not supported.
 - macOS 13 Ventura or later
 - Xcode or the Xcode command-line tools (`xcode-select --install`) to build it
 - An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
@@ -124,8 +125,8 @@ installing that Settings shows "Not present: locking allowed".
 
 ## Making a release
 
-Push a version tag; the `Release` workflow tests, builds a universal (Apple silicon + Intel)
-app and publishes it as a GitHub release with a ZIP file and its SHA-256:
+Push a version tag; the `Release` workflow tests, builds the app for Apple silicon
+and publishes it as a GitHub release with a ZIP file and its SHA-256:
 
 ```sh
 git tag v0.1.0

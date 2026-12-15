@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 to build a universal app and publish it as a GitHub release:
+# Push a tag like v0.2.0 to build the app (Apple silicon) and publish it as a GitHub release:
 #   git tag v0.2.0 && git push origin v0.2.0
 #
 # Without secrets the app is ad-hoc signed. To sign with a Developer ID and notarize it,
@@ -77,8 +77,8 @@ jobs:
           rm "$RUNNER_TEMP/certificate.p12"
           echo "CODESIGN_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
 
-      - name: Build universal app
-        run: scripts/build-app.sh universal
+      - name: Build app (Apple silicon)
+        run: scripts/build-app.sh
 
       - name: Notarize
         if: env.MACOS_CERTIFICATE != '' && env.NOTARY_PASSWORD != '' && github.ref_type == 'tag'
@@ -99,8 +99,7 @@ jobs:
       - name: Check bundle
         run: |
           app="build/MacBook Lock.app"
-          lipo -archs "$app/Contents/MacOS/MacBookLock" | grep -q arm64
-          lipo -archs "$app/Contents/MacOS/MacBookLock" | grep -q x86_64
+          test "$(lipo -archs "$app/Contents/MacOS/MacBookLock")" = "arm64"
           test -f "$app/Contents/Resources/AppIcon.icns"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
 
@@ -123,7 +122,7 @@ jobs:
           fi
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
-          printf '%s\n\nRequires macOS 13 or later. Universal: Apple silicon and Intel.\n' "$note" > build/notes.md
+          printf '%s\n\nRequires a Mac with Apple silicon (M1 or later) and macOS 13 or later. Intel Macs are not supported.\n' "$note" > build/notes.md
           gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" \
             --title "MacBook Lock $VERSION" --notes-file build/notes.md --generate-notes \
             ${prerelease[@]+"${prerelease[@]}"}
