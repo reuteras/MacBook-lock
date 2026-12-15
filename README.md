@@ -98,6 +98,33 @@ After each lock the app posts a notification ("MacBook locked … device moved a
 see on the lock screen why the Mac was locked. Turn it off in Settings. macOS asks once for
 permission to show notifications.
 
+## Notifications on iPhone and Apple Watch (Pushover)
+
+The app can also send a [Pushover](https://pushover.net) notification when it locks the Mac,
+so you get it on your iPhone and Apple Watch while you are away. Pushover is a paid app (a
+one-time purchase per platform after a 30-day trial).
+
+1. Install Pushover on the iPhone (the Apple Watch app comes with it) and log in.
+2. Copy your **user key** from the front page of pushover.net.
+3. [Create an application](https://pushover.net/apps/build), for example "MacBook Lock", and
+   copy its **API token**.
+4. In **Settings › Pushover**, paste both keys, click **Save keys**, then **Send test**.
+5. Turn on **Send a Pushover notification when the screen is locked**.
+
+How it behaves:
+
+- The screen is always locked first; the notification is sent afterwards. A slow or missing
+  network never delays a lock.
+- Network and server errors are retried twice (after 5 and 30 seconds). Every attempt and its
+  result is written to the log.
+- You are also notified when the iCloud override stops a lock, so a forgotten override does
+  not leave the Mac open without you knowing.
+- **Priority** chooses Quiet (no sound), Normal or High (sounds even during quiet hours set in
+  the Pushover app).
+- The keys are stored in your login keychain, not in the preferences file. The app reads them
+  once at launch. The release builds are not signed with a Developer ID, so after installing a
+  new version macOS may ask once whether MacBook Lock may use them: choose **Always Allow**.
+
 ## Emergency override (iCloud Drive)
 
 In case a bug makes the app lock the Mac when it should not, there is an off switch you can

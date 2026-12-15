@@ -32,6 +32,9 @@ final class LockController {
 
     @ObservationIgnored let settings: AppSettings
     @ObservationIgnored let bluetooth: BluetoothMonitor
+    @ObservationIgnored let pushover: PushoverService
+    /// "Peter's MacBook Pro", to tell Macs apart in Pushover.
+    @ObservationIgnored private let macName = Host.current().localizedName ?? "MacBook"
 
     @ObservationIgnored private var policy: ProximityPolicy
     @ObservationIgnored private var monitoredID: UUID?
@@ -43,9 +46,10 @@ final class LockController {
     @ObservationIgnored private var notifiedOverrideBlock = false
     @ObservationIgnored private var wasEnabled: Bool?
 
-    init(settings: AppSettings, bluetooth: BluetoothMonitor) {
+    init(settings: AppSettings, bluetooth: BluetoothMonitor, pushover: PushoverService) {
         self.settings = settings
         self.bluetooth = bluetooth
+        self.pushover = pushover
         self.policy = ProximityPolicy(configuration: settings.proximityConfiguration)
 
         let info = Bundle.main.infoDictionary
@@ -178,6 +182,11 @@ final class LockController {
                     body: "Did not lock the screen (\(reason.text)) because "
                         + "\(OverrideSwitch.name) exists in iCloud Drive."
                 )
+                sendPushover(
+                    title: "\(macName) did not lock",
+                    text: "Not locked (\(reason.text)) because \(OverrideSwitch.name) exists in iCloud Drive. "
+                        + "Remove it to turn automatic locking back on."
+                )
             }
             return
         }
@@ -192,12 +201,31 @@ final class LockController {
         lastLock = event
         AppLog.event("Locking screen: \(reason.text)")
         ScreenLocker.lock()
+        // Only after locking: the network must never delay a lock.
+        sendPushover(title: "\(macName) locked", text: "Locked: \(reason.text).", date: event.date)
         if settings.notifyOnLock {
             Notifier.post(
                 title: "MacBook locked",
                 body: "Locked at \(event.date.formatted(date: .omitted, time: .shortened)): \(reason.text)."
             )
         }
+    }
+
+    /// Sends in the background if Pushover is turned on. Failures are only logged.
+    private func sendPushover(title: String, text: String, date: Date = Date()) {
+        guard settings.pushoverEnabled else { return }
+        let message = Pushover.Message(title: title, text: text, priority: settings.pushoverPriority, date: date)
+        let pushover = pushover
+        Task { await pushover.send(message) }
+    }
+
+    /// A test message from Settings, with the chosen priority.
+    func sendPushoverTest() async -> Pushover.Outcome {
+        await pushover.send(Pushover.Message(
+            title: "MacBook Lock test",
+            text: "Pushover works. \(macName) will notify you here when it locks.",
+            priority: settings.pushoverPriority
+        ))
     }
 
     private func publish() {
