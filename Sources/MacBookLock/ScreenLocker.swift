@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 
 /// Locks the screen and tells whether it is locked.
+@MainActor
 enum ScreenLocker {
     private typealias LockFunction = @convention(c) () -> Int32
 

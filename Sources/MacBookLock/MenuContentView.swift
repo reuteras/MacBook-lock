@@ -4,12 +4,14 @@ import SwiftUI
 
 /// The panel shown when clicking the menu bar icon.
 struct MenuContentView: View {
-    @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var bluetooth: BluetoothMonitor
-    @EnvironmentObject private var controller: LockController
+    @Environment(AppSettings.self) private var settings
+    @Environment(BluetoothMonitor.self) private var bluetooth
+    @Environment(LockController.self) private var controller
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 10) {
             Toggle(isOn: $settings.isEnabled) {
                 Text("MacBook Lock").font(.headline)
@@ -88,11 +90,12 @@ struct MenuContentView: View {
 
             HStack {
                 Button("Settings…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "settings")
+                    // A menu bar app is not active by default; bring the window to the front.
+                    NSApp.activate()
+                    openSettings()
                 }
                 Button("Measure Signal…") {
-                    NSApp.activate(ignoringOtherApps: true)
+                    NSApp.activate()
                     openWindow(id: "measure")
                 }
                 .disabled(settings.deviceID == nil)

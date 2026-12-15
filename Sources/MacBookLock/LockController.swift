@@ -1,24 +1,25 @@
 import AppKit
-import Combine
 import Foundation
 import ProximityCore
 
 /// Glue: feeds Bluetooth readings to the policy and locks the screen when it says so.
-final class LockController: ObservableObject {
+@MainActor
+@Observable
+final class LockController {
     struct LockEvent: Equatable {
         let date: Date
         let reason: LockReason
     }
 
-    @Published private(set) var status: ProximityStatus = .searching
-    @Published private(set) var smoothedRSSI: Int?
-    @Published private(set) var isArmed = false
-    @Published private(set) var lastLock: LockEvent?
-    @Published private(set) var pausedUntil: Date?
+    private(set) var status: ProximityStatus = .searching
+    private(set) var smoothedRSSI: Int?
+    private(set) var isArmed = false
+    private(set) var lastLock: LockEvent?
+    private(set) var pausedUntil: Date?
     /// The iCloud Drive emergency off switch, re-checked every few seconds and before every lock.
-    @Published private(set) var overrideState: OverrideSwitch.State = .inactive
+    private(set) var overrideState: OverrideSwitch.State = .inactive
     /// True while the signal is being measured: you are walking away on purpose.
-    @Published var isMeasuringSignal = false {
+    var isMeasuringSignal = false {
         didSet {
             guard isMeasuringSignal != oldValue else { return }
             AppLog.info(isMeasuringSignal ? "Signal measurement started: automatic locking paused"
@@ -26,18 +27,21 @@ final class LockController: ObservableObject {
         }
     }
 
-    let settings: AppSettings
-    let bluetooth: BluetoothMonitor
+    /// Every raw RSSI reading of the monitored device, for the signal measurement.
+    @ObservationIgnored var onRawReading: (@MainActor (Int) -> Void)?
 
-    private var policy: ProximityPolicy
-    private var monitoredID: UUID?
-    private var screenLocked = ScreenLocker.isLocked
-    private var tickTimer: Timer?
-    private var cancellables: Set<AnyCancellable> = []
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-    private let overrideSwitch = OverrideSwitch(directory: OverrideSwitch.iCloudDriveDirectory)
-    private var ticks = 0
-    private var notifiedOverrideBlock = false
+    @ObservationIgnored let settings: AppSettings
+    @ObservationIgnored let bluetooth: BluetoothMonitor
+
+    @ObservationIgnored private var policy: ProximityPolicy
+    @ObservationIgnored private var monitoredID: UUID?
+    @ObservationIgnored private var screenLocked = ScreenLocker.isLocked
+    @ObservationIgnored private var tickTimer: Timer?
+    @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    @ObservationIgnored private let overrideSwitch = OverrideSwitch(directory: OverrideSwitch.iCloudDriveDirectory)
+    @ObservationIgnored private var ticks = 0
+    @ObservationIgnored private var notifiedOverrideBlock = false
+    @ObservationIgnored private var wasEnabled: Bool?
 
     init(settings: AppSettings, bluetooth: BluetoothMonitor) {
         self.settings = settings
@@ -51,26 +55,20 @@ final class LockController: ObservableObject {
 
         bluetooth.onReading = { [weak self] rssi in
             guard let self else { return }
+            self.onRawReading?(rssi)
             self.apply(self.policy.record(rssi: rssi, at: Date()))
         }
 
-        // objectWillChange fires before the new value is stored; read it on the next turn.
-        settings.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.settingsChanged() }
-            .store(in: &cancellables)
+        settings.onChange = { [weak self] in self?.settingsChanged() }
 
         // Remember the name the device reports once connected (iPhones rarely advertise one).
-        bluetooth.$connectedName
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .sink { [weak settings] name in
-                if settings?.deviceName != name { settings?.deviceName = name }
-            }
-            .store(in: &cancellables)
+        bluetooth.onNameChange = { [weak settings] name in
+            if settings?.deviceName != name { settings?.deviceName = name }
+        }
 
+        // The timer runs on the main run loop, so its callback is on the main actor.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.tick()
+            MainActor.assumeIsolated { self?.tick() }
         }
 
         observeSystem()
@@ -78,11 +76,6 @@ final class LockController: ObservableObject {
         if settings.notifyOnLock { Notifier.requestAuthorization() }
         bluetooth.start()
         settingsChanged()
-    }
-
-    deinit {
-        tickTimer?.invalidate()
-        for (center, token) in observers { center.removeObserver(token) }
     }
 
     var isPaused: Bool {
@@ -140,8 +133,6 @@ final class LockController: ObservableObject {
         }
         publish()
     }
-
-    private var wasEnabled: Bool?
 
     private func tick() {
         if let pausedUntil, pausedUntil <= Date() {
@@ -220,13 +211,13 @@ final class LockController: ObservableObject {
         observers.append((distributed, distributed.addObserver(
             forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
         ) { [weak self] _ in
-            self?.screenLocked = true
+            MainActor.assumeIsolated { self?.screenLocked = true }
             AppLog.info("Screen locked")
         }))
         observers.append((distributed, distributed.addObserver(
             forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
         ) { [weak self] _ in
-            self?.screenLocked = false
+            MainActor.assumeIsolated { self?.screenLocked = false }
             AppLog.info("Screen unlocked")
         }))
 
@@ -236,8 +227,10 @@ final class LockController: ObservableObject {
         ) { [weak self] _ in
             // No readings arrive during sleep: give the device time to reconnect.
             AppLog.info("Mac woke from sleep")
-            self?.policy.restartTiming(at: Date())
-            self?.screenLocked = ScreenLocker.isLocked
+            MainActor.assumeIsolated {
+                self?.policy.restartTiming(at: Date())
+                self?.screenLocked = ScreenLocker.isLocked
+            }
         }))
     }
 }

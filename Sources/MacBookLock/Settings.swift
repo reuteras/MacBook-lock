@@ -2,17 +2,21 @@ import Foundation
 import ProximityCore
 
 /// User preferences, persisted in UserDefaults.
-final class AppSettings: ObservableObject {
-    private let defaults: UserDefaults
+@MainActor
+@Observable
+final class AppSettings {
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Called after any setting has changed and been saved.
+    @ObservationIgnored var onChange: (@MainActor () -> Void)?
 
-    @Published var isEnabled: Bool { didSet { defaults.set(isEnabled, forKey: Keys.enabled) } }
-    @Published var deviceID: UUID? { didSet { defaults.set(deviceID?.uuidString, forKey: Keys.deviceID) } }
-    @Published var deviceName: String { didSet { defaults.set(deviceName, forKey: Keys.deviceName) } }
-    @Published var lockRSSI: Int { didSet { defaults.set(lockRSSI, forKey: Keys.lockRSSI) } }
-    @Published var lockDelay: Double { didSet { defaults.set(lockDelay, forKey: Keys.lockDelay) } }
-    @Published var lockWhenSignalLost: Bool { didSet { defaults.set(lockWhenSignalLost, forKey: Keys.lockWhenLost) } }
-    @Published var signalLostTimeout: Double { didSet { defaults.set(signalLostTimeout, forKey: Keys.lostTimeout) } }
-    @Published var notifyOnLock: Bool { didSet { defaults.set(notifyOnLock, forKey: Keys.notifyOnLock) } }
+    var isEnabled: Bool { didSet { save(isEnabled, Keys.enabled) } }
+    var deviceID: UUID? { didSet { save(deviceID?.uuidString, Keys.deviceID) } }
+    var deviceName: String { didSet { save(deviceName, Keys.deviceName) } }
+    var lockRSSI: Int { didSet { save(lockRSSI, Keys.lockRSSI) } }
+    var lockDelay: Double { didSet { save(lockDelay, Keys.lockDelay) } }
+    var lockWhenSignalLost: Bool { didSet { save(lockWhenSignalLost, Keys.lockWhenLost) } }
+    var signalLostTimeout: Double { didSet { save(signalLostTimeout, Keys.lostTimeout) } }
+    var notifyOnLock: Bool { didSet { save(notifyOnLock, Keys.notifyOnLock) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -33,6 +37,11 @@ final class AppSettings: ObservableObject {
         lockWhenSignalLost = defaults.bool(forKey: Keys.lockWhenLost)
         signalLostTimeout = defaults.double(forKey: Keys.lostTimeout)
         notifyOnLock = defaults.bool(forKey: Keys.notifyOnLock)
+    }
+
+    private func save(_ value: Any?, _ key: String) {
+        defaults.set(value, forKey: key)
+        onChange?()
     }
 
     var proximityConfiguration: ProximityConfiguration {

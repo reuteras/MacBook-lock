@@ -3,46 +3,46 @@ import SwiftUI
 
 @main
 struct MacBookLockApp: App {
-    @StateObject private var settings: AppSettings
-    @StateObject private var bluetooth: BluetoothMonitor
-    @StateObject private var controller: LockController
-    @StateObject private var measure: MeasureModel
+    @State private var settings: AppSettings
+    @State private var bluetooth: BluetoothMonitor
+    @State private var controller: LockController
+    @State private var measure: MeasureModel
 
     init() {
         let settings = AppSettings()
         let bluetooth = BluetoothMonitor()
         let controller = LockController(settings: settings, bluetooth: bluetooth)
-        _settings = StateObject(wrappedValue: settings)
-        _bluetooth = StateObject(wrappedValue: bluetooth)
-        _controller = StateObject(wrappedValue: controller)
-        _measure = StateObject(wrappedValue: MeasureModel(bluetooth: bluetooth, controller: controller))
+        _settings = State(initialValue: settings)
+        _bluetooth = State(initialValue: bluetooth)
+        _controller = State(initialValue: controller)
+        _measure = State(initialValue: MeasureModel(controller: controller))
     }
 
     var body: some Scene {
         MenuBarExtra {
             MenuContentView()
-                .environmentObject(settings)
-                .environmentObject(bluetooth)
-                .environmentObject(controller)
+                .environment(settings)
+                .environment(bluetooth)
+                .environment(controller)
         } label: {
             Image(systemName: menuBarSymbol)
         }
         .menuBarExtraStyle(.window)
 
-        Window("MacBook Lock Settings", id: "settings") {
+        // The standard macOS Settings window (also opened with Command-comma).
+        Settings {
             SettingsView()
-                .environmentObject(settings)
-                .environmentObject(bluetooth)
-                .environmentObject(controller)
+                .environment(settings)
+                .environment(bluetooth)
+                .environment(controller)
         }
-        .windowResizability(.contentSize)
 
         Window("Measure Signal", id: "measure") {
             MeasureView()
-                .environmentObject(settings)
-                .environmentObject(bluetooth)
-                .environmentObject(controller)
-                .environmentObject(measure)
+                .environment(settings)
+                .environment(bluetooth)
+                .environment(controller)
+                .environment(measure)
         }
         .windowResizability(.contentSize)
     }

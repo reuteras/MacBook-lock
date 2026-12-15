@@ -29,8 +29,8 @@ your "Require password after sleep" setting.
 ## Requirements
 
 - A Mac with Apple silicon (M1 or later). Intel Macs are not supported.
-- macOS 13 Ventura or later
-- Xcode or the Xcode command-line tools (`xcode-select --install`) to build it
+- macOS 14 Sonoma or later
+- Xcode 16 or later, or its command-line tools (`xcode-select --install`), to build it (Swift 6)
 - An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
   then recognises the device even though its Bluetooth address changes regularly for privacy.
 

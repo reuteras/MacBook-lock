@@ -1,22 +1,20 @@
 import AppKit
-import Combine
 import Foundation
 import ProximityCore
 
 /// Runs a `SignalMeasurement` with real time and real Bluetooth readings, plays sounds at
 /// each step so you know what is happening without looking, and pauses automatic locking
 /// while it runs.
-final class MeasureModel: ObservableObject {
-    @Published private(set) var phase: SignalMeasurement.Phase = .idle
+@MainActor
+@Observable
+final class MeasureModel {
+    private(set) var phase: SignalMeasurement.Phase = .idle
 
-    private let bluetooth: BluetoothMonitor
-    private let controller: LockController
-    private var measurement = SignalMeasurement(walkDuration: 10, measureDuration: 10)
-    private var timer: Timer?
-    private var readings: AnyCancellable?
+    @ObservationIgnored private let controller: LockController
+    @ObservationIgnored private var measurement = SignalMeasurement(walkDuration: 10, measureDuration: 10)
+    @ObservationIgnored private var timer: Timer?
 
-    init(bluetooth: BluetoothMonitor, controller: LockController) {
-        self.bluetooth = bluetooth
+    init(controller: LockController) {
         self.controller = controller
     }
 
@@ -24,11 +22,10 @@ final class MeasureModel: ObservableObject {
         measurement.start(at: Date())
         controller.isMeasuringSignal = true
         // Raw readings, not the 5-sample average: the measurement does its own averaging.
-        readings = bluetooth.$lastRSSI
-            .compactMap { $0 }
-            .sink { [weak self] rssi in self?.record(rssi) }
+        controller.onRawReading = { [weak self] rssi in self?.record(rssi) }
+        // The timer runs on the main run loop, so its callback is on the main actor.
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            self?.tick()
+            MainActor.assumeIsolated { self?.tick() }
         }
         Self.play("Pop")
         publish()
@@ -71,7 +68,7 @@ final class MeasureModel: ObservableObject {
     private func stop() {
         timer?.invalidate()
         timer = nil
-        readings = nil
+        controller.onRawReading = nil
         controller.isMeasuringSignal = false
         publish()
     }
