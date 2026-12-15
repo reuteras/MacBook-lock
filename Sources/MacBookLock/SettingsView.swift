@@ -4,9 +4,9 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var bluetooth: BluetoothMonitor
-    @EnvironmentObject private var controller: LockController
+    @Environment(AppSettings.self) private var settings
+    @Environment(BluetoothMonitor.self) private var bluetooth
+    @Environment(LockController.self) private var controller
     @Environment(\.openWindow) private var openWindow
 
     @State private var appleOnly = true
@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var loginItemError: String?
 
     var body: some View {
+        @Bindable var settings = settings
         Form {
             Section("Device") {
                 LabeledContent("Following") {
@@ -74,7 +75,7 @@ struct SettingsView: View {
 
             Section("Notifications and log") {
                 Toggle("Show a notification when the screen is locked", isOn: $settings.notifyOnLock)
-                    .onChange(of: settings.notifyOnLock) { enabled in
+                    .onChange(of: settings.notifyOnLock) { _, enabled in
                         if enabled { Notifier.requestAuthorization() }
                     }
                 LabeledContent("Log file") {
@@ -117,7 +118,7 @@ struct SettingsView: View {
             Section("General") {
                 Toggle("Enabled", isOn: $settings.isEnabled)
                 Toggle("Open at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { enabled in
+                    .onChange(of: launchAtLogin) { _, enabled in
                         setLaunchAtLogin(enabled)
                     }
                 if let loginItemError {
@@ -155,8 +156,8 @@ struct SettingsView: View {
 
 private struct DeviceList: View {
     let appleOnly: Bool
-    @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var bluetooth: BluetoothMonitor
+    @Environment(AppSettings.self) private var settings
+    @Environment(BluetoothMonitor.self) private var bluetooth
 
     var body: some View {
         let devices = bluetooth.nearbyDevices.filter { !appleOnly || $0.isApple }

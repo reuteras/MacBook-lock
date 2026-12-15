@@ -27,8 +27,9 @@ public final class FileLog: @unchecked Sendable {
 
     /// Write one line. Thread-safe; returns once the line is on disk.
     public func write(_ message: String, date: Date = Date()) {
-        let line = "\(formatter.string(from: date)) \(message)\n"
         queue.sync {
+            // DateFormatter is not documented as thread-safe: only use it on the queue.
+            let line = "\(formatter.string(from: date)) \(message)\n"
             do {
                 try append(Data(line.utf8))
             } catch {

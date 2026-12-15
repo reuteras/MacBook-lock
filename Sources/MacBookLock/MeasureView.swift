@@ -4,10 +4,10 @@ import SwiftUI
 /// A window with the live signal in numbers large enough to read across the room, and a
 /// guided measurement that suggests the lock threshold for a chosen spot.
 struct MeasureView: View {
-    @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var bluetooth: BluetoothMonitor
-    @EnvironmentObject private var controller: LockController
-    @EnvironmentObject private var model: MeasureModel
+    @Environment(AppSettings.self) private var settings
+    @Environment(BluetoothMonitor.self) private var bluetooth
+    @Environment(LockController.self) private var controller
+    @Environment(MeasureModel.self) private var model
 
     var body: some View {
         VStack(spacing: 18) {

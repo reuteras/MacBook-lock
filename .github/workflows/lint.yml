@@ -36,16 +36,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Official SwiftLint image, pinned by digest. Update the tag and digest together:
-    #   docker pull ghcr.io/realm/swiftlint:<version>
-    #   docker image inspect ghcr.io/realm/swiftlint:<version> --format '{{index .RepoDigests 0}}'
-    container:
-      image: ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The official SwiftLint image is pinned by tag and digest in .github/swiftlint/Dockerfile,
+      # where Dependabot updates it.
+      - name: Build SwiftLint image
+        run: docker build --tag swiftlint .github/swiftlint
+
       - name: SwiftLint
         # Warnings fail the job too. Findings show up as annotations on the pull request.
-        run: swiftlint lint --strict --reporter github-actions-logging
+        # The workspace is mounted at the same path so the annotations point at the right files.
+        # The image runs swiftlint as its entrypoint, as the non-root user nobody (hence --no-cache).
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE"
+          --workdir "$GITHUB_WORKSPACE"
+          swiftlint lint --strict --no-cache --reporter github-actions-logging

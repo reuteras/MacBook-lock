@@ -6,7 +6,9 @@ import Foundation
 /// For the chosen device it does two things at once:
 /// * keeps a connection open and reads its RSSI every couple of seconds (precise), and
 /// * while not connected, scans and uses the RSSI of its advertisements (fallback).
-final class BluetoothMonitor: NSObject, ObservableObject {
+@MainActor
+@Observable
+final class BluetoothMonitor: NSObject {
     struct Device: Identifiable, Equatable {
         let id: UUID
         var name: String?
@@ -20,24 +22,32 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         }
     }
 
-    @Published private(set) var managerState: CBManagerState = .unknown
-    @Published private(set) var nearbyDevices: [Device] = []
-    @Published private(set) var isConnected = false
-    @Published private(set) var lastRSSI: Int?
-    @Published private(set) var connectedName: String?
+    private(set) var managerState: CBManagerState = .unknown
+    private(set) var nearbyDevices: [Device] = []
+    private(set) var isConnected = false
+    private(set) var lastRSSI: Int?
+    private(set) var connectedName: String? {
+        didSet {
+            if let connectedName, !connectedName.isEmpty, connectedName != oldValue {
+                onNameChange?(connectedName)
+            }
+        }
+    }
 
     var authorization: CBManagerAuthorization { CBCentralManager.authorization }
 
-    /// Called on the main queue with each RSSI reading (dBm) of the monitored device.
-    var onReading: ((Int) -> Void)?
+    /// Called with each RSSI reading (dBm) of the monitored device.
+    @ObservationIgnored var onReading: (@MainActor (Int) -> Void)?
+    /// Called when the connected device reports its name.
+    @ObservationIgnored var onNameChange: (@MainActor (String) -> Void)?
 
-    private var central: CBCentralManager?
-    private var targetID: UUID?
-    private var peripheral: CBPeripheral?
-    private var rssiTimer: Timer?
-    private var listTimer: Timer?
-    private var discoveryClients = 0
-    private var found: [UUID: Device] = [:]
+    @ObservationIgnored private var central: CBCentralManager?
+    @ObservationIgnored private var targetID: UUID?
+    @ObservationIgnored private var peripheral: CBPeripheral?
+    @ObservationIgnored private var rssiTimer: Timer?
+    @ObservationIgnored private var listTimer: Timer?
+    @ObservationIgnored private var discoveryClients = 0
+    @ObservationIgnored private var found: [UUID: Device] = [:]
 
     private static let rssiInterval: TimeInterval = 2
     private static let appleCompanyID: UInt16 = 0x004C
@@ -70,8 +80,9 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         guard discoveryClients == 1 else { return }
         found.removeAll()
         nearbyDevices = []
+        // Timers run on the main run loop, so their callbacks are on the main actor.
         listTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.publishDeviceList()
+            MainActor.assumeIsolated { self?.publishDeviceList() }
         }
         updateScanning()
     }
@@ -121,10 +132,14 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     private func startRSSITimer() {
         stopRSSITimer()
         rssiTimer = Timer.scheduledTimer(withTimeInterval: Self.rssiInterval, repeats: true) { [weak self] _ in
-            guard let peripheral = self?.peripheral, peripheral.state == .connected else { return }
-            peripheral.readRSSI()
+            MainActor.assumeIsolated { self?.readRSSIIfConnected() }
         }
         peripheral?.readRSSI()
+    }
+
+    private func readRSSIIfConnected() {
+        guard let peripheral, peripheral.state == .connected else { return }
+        peripheral.readRSSI()
     }
 
     private func stopRSSITimer() {
@@ -146,7 +161,8 @@ final class BluetoothMonitor: NSObject, ObservableObject {
         stopRSSITimer()
         updateScanning()
         // Try again shortly; the device may have just gone out of range.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
             self?.connectIfPossible()
         }
     }
@@ -171,7 +187,10 @@ final class BluetoothMonitor: NSObject, ObservableObject {
     }
 }
 
-extension BluetoothMonitor: CBCentralManagerDelegate {
+// The central manager delivers callbacks on the main queue (see `start()`), so the
+// main-actor methods below can serve these nonisolated protocols. `@preconcurrency`
+// makes Swift check that at run time instead of rejecting the conformance.
+extension BluetoothMonitor: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         managerState = central.state
         AppLog.info("Bluetooth state: \(Self.describe(central.state))")
@@ -240,7 +259,7 @@ extension BluetoothMonitor: CBCentralManagerDelegate {
     }
 }
 
-extension BluetoothMonitor: CBPeripheralDelegate {
+extension BluetoothMonitor: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         guard error == nil, peripheral.identifier == targetID else { return }
         report(RSSI.intValue)
