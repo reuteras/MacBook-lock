@@ -92,6 +92,10 @@ struct SettingsView: View {
                     .textSelection(.enabled)
             }
 
+            Section("Pushover: iPhone and Apple Watch") {
+                PushoverSettings()
+            }
+
             Section("Emergency override") {
                 Text("""
                     If MacBook Lock ever locks the Mac when it should not, create a folder (or file) \
@@ -151,6 +155,94 @@ struct SettingsView: View {
             loginItemError = error.localizedDescription
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
+    }
+}
+
+private struct PushoverSettings: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(LockController.self) private var controller
+    @Environment(PushoverService.self) private var pushover
+
+    @State private var userKey = ""
+    @State private var appToken = ""
+    @State private var result: String?
+    @State private var resultIsError = false
+    @State private var isSending = false
+
+    var body: some View {
+        @Bindable var settings = settings
+        Toggle("Send a Pushover notification when the screen is locked", isOn: $settings.pushoverEnabled)
+            .onAppear {
+                userKey = pushover.userKey
+                appToken = pushover.appToken
+            }
+        Text("""
+            Shows on your iPhone and Apple Watch, even when you are away from the Mac. Sent after \
+            the screen is locked, never before, and also when the iCloud override stops a lock. \
+            Your user key is on the [Pushover](https://pushover.net) front page once you log in; \
+            [create an application](https://pushover.net/apps/build) (for example "MacBook Lock") \
+            to get an application token. Both are stored in your login keychain.
+            """)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        Picker("Priority", selection: $settings.pushoverPriority) {
+            ForEach(Pushover.Priority.allCases, id: \.self) { priority in
+                Text(priority.label).tag(priority)
+            }
+        }
+        SecureField("User key", text: $userKey)
+        SecureField("Application token", text: $appToken)
+        HStack {
+            Button("Save keys") {
+                let saved = pushover.saveKeys(appToken: appToken, userKey: userKey)
+                show(saved ? "Keys saved." : "The keychain refused to save the keys; see the log.", error: !saved)
+            }
+            .disabled(!keysValid || !keysChanged)
+            Button("Send test") {
+                isSending = true
+                result = nil
+                Task {
+                    let outcome = await controller.sendPushoverTest()
+                    isSending = false
+                    show(outcome == .sent ? "Test sent. Check your iPhone or Apple Watch."
+                        : "Not sent: \(PushoverService.describe(outcome))", error: outcome != .sent)
+                }
+            }
+            .disabled(!pushover.hasKeys || keysChanged || isSending)
+            if isSending { ProgressView().controlSize(.small) }
+        }
+        if let result {
+            Text(result)
+                .font(.caption)
+                .foregroundStyle(resultIsError ? Color.red : Color.secondary)
+        } else if !userKey.isEmpty || !appToken.isEmpty, !keysValid {
+            Text("Each key is 30 letters and digits.").font(.caption).foregroundStyle(.orange)
+        } else if settings.pushoverEnabled, !pushover.hasKeys {
+            Text("Add your user key and application token to send notifications.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private var trimmedKeys: (user: String, token: String) {
+        (
+            userKey.trimmingCharacters(in: .whitespacesAndNewlines),
+            appToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    private var keysValid: Bool {
+        Pushover.isValidKey(trimmedKeys.user) && Pushover.isValidKey(trimmedKeys.token)
+    }
+
+    private var keysChanged: Bool {
+        trimmedKeys.user != pushover.userKey || trimmedKeys.token != pushover.appToken
+    }
+
+    private func show(_ message: String, error: Bool) {
+        result = message
+        resultIsError = error
     }
 }
 
