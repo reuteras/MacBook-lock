@@ -41,23 +41,21 @@ enum UpdateInstaller {
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("MacBookLock-update-check", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        try checkStatus(response, what: "GitHub")
+        let data = try await fetch(request, limit: Limit.releaseInfo, what: "GitHub")
         return try UpdateCheck.release(fromJSON: data)
     }
 
     /// Downloads the ZIP, checks its SHA-256 and unpacks it. Returns the unpacked app.
     static func download(_ release: UpdateCheck.Release, into work: URL) async throws -> URL {
-        let (checksumData, checksumResponse) = try await URLSession.shared.data(from: release.checksumURL)
-        try checkStatus(checksumResponse, what: "The checksum download")
+        let checksumData = try await fetch(
+            URLRequest(url: release.checksumURL), limit: Limit.checksum, what: "The checksum download"
+        )
         guard let expected = UpdateCheck.checksum(
             fromFile: String(bytes: checksumData, encoding: .utf8) ?? "", fileName: release.zipName
         ) else { throw UpdateError("The release's checksum file could not be read.") }
 
-        let (downloaded, zipResponse) = try await URLSession.shared.download(from: release.zipURL)
-        try checkStatus(zipResponse, what: "The download")
         let zip = work.appendingPathComponent(release.zipName)
-        try FileManager.default.moveItem(at: downloaded, to: zip)
+        _ = try await fetch(URLRequest(url: release.zipURL), limit: Limit.zip, what: "The download", to: zip)
 
         let digest = SHA256.hash(data: try Data(contentsOf: zip, options: .mappedIfSafe))
         let actual = digest.map { String(format: "%02x", $0) }.joined()
@@ -203,11 +201,6 @@ enum UpdateInstaller {
         rm -rf "$work"
         """#
 
-    static func checkStatus(_ response: URLResponse, what: String) throws {
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 200 else { throw UpdateError("\(what) failed with HTTP \(code).") }
-    }
-
     private static func run(_ tool: String, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
@@ -219,5 +212,54 @@ enum UpdateInstaller {
         guard process.terminationStatus == 0 else {
             throw UpdateError("\(tool) failed with status \(process.terminationStatus).")
         }
+    }
+}
+
+/// Size-limited downloads.
+extension UpdateInstaller {
+    /// Size limits, far above the real sizes (the 0.3.3 ZIP is about 0.7 MB), so a broken or
+    /// hostile server cannot fill the disk or memory.
+    enum Limit {
+        static let releaseInfo = 1 << 20  // 1 MiB
+        static let checksum = 4 << 10  // 4 KiB
+        static let zip = 50 << 20  // 50 MiB
+    }
+
+    /// Fetches `request` and stops as soon as the answer is larger than `limit` bytes. With
+    /// `file`, the body is written there and the returned data is empty; otherwise it is returned.
+    static func fetch(_ request: URLRequest, limit: Int, what: String, to file: URL? = nil) async throws -> Data {
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        try checkStatus(response, what: what)
+        let tooLarge = UpdateError("\(what) is larger than \(limit / 1024) KiB and was stopped.")
+        if response.expectedContentLength > Int64(limit) { throw tooLarge }
+
+        var output: FileHandle?
+        if let file {
+            guard FileManager.default.createFile(atPath: file.path, contents: nil) else {
+                throw UpdateError("Could not create \(file.lastPathComponent).")
+            }
+            output = try FileHandle(forWritingTo: file)
+        }
+        defer { try? output?.close() }
+
+        var buffer = Data()
+        var total = 0
+        for try await byte in bytes {
+            total += 1
+            if total > limit { throw tooLarge }
+            buffer.append(byte)
+            if let output, buffer.count >= 1 << 16 {
+                try output.write(contentsOf: buffer)
+                buffer.removeAll(keepingCapacity: true)
+            }
+        }
+        guard let output else { return buffer }
+        try output.write(contentsOf: buffer)
+        return Data()
+    }
+
+    static func checkStatus(_ response: URLResponse, what: String) throws {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw UpdateError("\(what) failed with HTTP \(code).") }
     }
 }
