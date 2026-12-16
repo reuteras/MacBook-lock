@@ -30,6 +30,7 @@ struct MacBookLockApp: App {
                 .environment(bluetooth)
                 .environment(controller)
                 .environment(updates)
+                .environment(pushover)
         } label: {
             Image(systemName: menuBarSymbol)
         }

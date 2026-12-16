@@ -16,9 +16,15 @@ final class PushoverService {
 
     private(set) var appToken: String
     private(set) var userKey: String
+    /// Why the last check or alert did not reach Pushover; nil once one gets through.
+    private(set) var connectionProblem: String?
+
+    /// The code hash of the last build that reached Pushover. A firewall such as Little Snitch
+    /// asks again for every new build of an ad-hoc signed app, because it is a new hash.
+    private static let checkedBuildKey = "pushoverCheckedCodeHash"
 
     /// Waits before the second and third attempts when the network or Pushover fails.
-    private static let retryDelays: [Duration] = [.seconds(5), .seconds(30)]
+    private nonisolated static let retryDelays: [Duration] = [.seconds(5), .seconds(30)]
 
     init() {
         appToken = Keychain.read(Account.appToken) ?? ""
@@ -47,20 +53,50 @@ final class PushoverService {
             return .rejected("Application token or user key is missing or not 30 characters")
         }
         let body = Pushover.formBody(token: appToken, user: userKey, message: message)
-        var outcome = await Self.post(body)
-        for delay in Self.retryDelays where retry && outcome.shouldRetry {
-            AppLog.warning("Pushover attempt failed (\(Self.describe(outcome))); trying again in \(delay)")
-            try? await Task.sleep(for: delay)
-            outcome = await Self.post(body)
-        }
+        let outcome = await Self.post(body, to: Pushover.endpoint, timeout: 20, retry: retry)
         switch outcome {
         case .sent: AppLog.info("Pushover sent: \(message.title)")
         case .rejected, .failed: AppLog.warning("Pushover not sent (\(message.title)): \(Self.describe(outcome))")
         }
+        record(outcome, problem: "the last alert was not sent")
         return outcome
     }
 
-    static func describe(_ outcome: Pushover.Outcome) -> String {
+    /// On the first launch of a new build, checks once that Pushover can be reached, without
+    /// sending a notification. Run right after an update, so a firewall asks about the new
+    /// build while you are at the Mac, not when the first real alert must go out.
+    func checkIfNewBuild() {
+        guard hasKeys, let build = UpdateInstaller.ownCodeHash() else { return }
+        guard UserDefaults.standard.string(forKey: Self.checkedBuildKey) != build else { return }
+        AppLog.info("New build \(build.prefix(12)): checking that Pushover can be reached")
+        Task {
+            // A firewall prompt holds the connection until it is answered: allow two minutes.
+            let outcome = await Self.post(
+                Pushover.validationBody(token: appToken, user: userKey),
+                to: Pushover.validateEndpoint, timeout: 120, retry: true
+            )
+            if outcome == .sent {
+                AppLog.info("Pushover reachable from this build; keys valid")
+            } else {
+                AppLog.warning("Pushover check after update failed: \(Self.describe(outcome))")
+            }
+            record(outcome, problem: "Pushover could not be reached since this version was installed")
+        }
+    }
+
+    /// Remembers whether Pushover was reached, for the warning in the menu and in Settings.
+    private func record(_ outcome: Pushover.Outcome, problem: String) {
+        if outcome == .sent {
+            connectionProblem = nil
+            if let build = UpdateInstaller.ownCodeHash() {
+                UserDefaults.standard.set(build, forKey: Self.checkedBuildKey)
+            }
+        } else {
+            connectionProblem = "\(problem): \(Self.describe(outcome))"
+        }
+    }
+
+    nonisolated static func describe(_ outcome: Pushover.Outcome) -> String {
         switch outcome {
         case .sent: return "sent"
         case .rejected(let reason): return "refused by Pushover: \(reason)"
@@ -68,9 +104,24 @@ final class PushoverService {
         }
     }
 
-    private nonisolated static func post(_ body: Data) async -> Pushover.Outcome {
-        guard let url = URL(string: Pushover.endpoint) else { return .rejected("Invalid endpoint") }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+    /// Posts the body, retrying network and server errors twice if `retry` is true.
+    private nonisolated static func post(
+        _ body: Data, to endpoint: String, timeout: TimeInterval, retry: Bool
+    ) async -> Pushover.Outcome {
+        var outcome = await post(body, to: endpoint, timeout: timeout)
+        for delay in retryDelays where retry && outcome.shouldRetry {
+            AppLog.warning("Pushover attempt failed (\(describe(outcome))); trying again in \(delay)")
+            try? await Task.sleep(for: delay)
+            outcome = await post(body, to: endpoint, timeout: timeout)
+        }
+        return outcome
+    }
+
+    private nonisolated static func post(
+        _ body: Data, to endpoint: String, timeout: TimeInterval
+    ) async -> Pushover.Outcome {
+        guard let url = URL(string: endpoint) else { return .rejected("Invalid endpoint") }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = body

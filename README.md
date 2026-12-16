@@ -142,6 +142,15 @@ How it behaves:
   forgotten, when MacBook Lock is quit from its menu, when the iCloud override appears, and
   when the override stops a lock.
 - If a lock did not take effect, you get a "did NOT lock" alert.
+- On the first launch of a new version, the app checks once that Pushover can be reached and
+  the keys are valid. This uses Pushover's key check, so nothing shows on your phone. A firewall
+  such as Little Snitch sees a new version as a new program and asks again; this check makes it
+  ask right after the update, while you are at the Mac, instead of when the first real alert
+  has to go out. If Pushover cannot be reached, or an alert could not be sent, the menu and
+  Settings show a warning until one gets through (**Send test** in Settings checks it).
+- With Little Snitch you can also stop it asking after every update: in the rules for MacBook
+  Lock, set **Require** to **Path (No Identity Check)**, and limit the rules to
+  `api.pushover.net`, `api.github.com` and `github.com`.
 - **Priority** chooses Quiet (no sound), Normal or High (sounds even during quiet hours set in
   the Pushover app).
 - The keys are stored in your login keychain, not in the preferences file. The app reads them

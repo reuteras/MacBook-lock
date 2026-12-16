@@ -8,6 +8,7 @@ struct MenuContentView: View {
     @Environment(BluetoothMonitor.self) private var bluetooth
     @Environment(LockController.self) private var controller
     @Environment(UpdateService.self) private var updates
+    @Environment(PushoverService.self) private var pushover
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -64,6 +65,16 @@ struct MenuContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
             case .inactive:
                 EmptyView()
+            }
+
+            if settings.pushoverEnabled, let problem = pushover.connectionProblem {
+                Label(
+                    "Pushover alerts may not arrive: \(problem). If you use a firewall such as "
+                        + "Little Snitch, allow MacBook Lock, then click Send test in Settings.",
+                    systemImage: "bell.slash"
+                )
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !ScreenLocker.canLockImmediately {

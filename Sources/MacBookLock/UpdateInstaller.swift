@@ -124,6 +124,16 @@ enum UpdateInstaller {
         return staticCode
     }
 
+    /// This build's code hash (cdhash) in hex: what Keychain and firewall rules for an ad-hoc
+    /// signed app are tied to. Nil if it cannot be read (for example an unsigned debug build).
+    static func ownCodeHash() -> String? {
+        var info: CFDictionary?
+        guard let code = try? ownStaticCode() else { return nil }
+        guard SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        guard let unique = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data else { return nil }
+        return unique.map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The Developer ID team, or nil for an ad-hoc signature.
     private static func teamIdentifier(of code: SecStaticCode) -> String? {
         var info: CFDictionary?

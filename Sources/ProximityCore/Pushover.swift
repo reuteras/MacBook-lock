@@ -4,6 +4,9 @@ import Foundation
 /// network: building a request body and reading the answer. Platform independent and tested.
 public enum Pushover {
     public static let endpoint = "https://api.pushover.net/1/messages.json"
+    /// Checks the application token and user key without sending a notification. Used to make
+    /// a firewall such as Little Snitch ask about a new build while you are at the Mac.
+    public static let validateEndpoint = "https://api.pushover.net/1/users/validate.json"
 
     /// How the notification is delivered, as Pushover's `priority` parameter.
     public enum Priority: Int, CaseIterable, Sendable {
@@ -71,6 +74,13 @@ public enum Pushover {
         }
         let body = fields.map { "\(encode($0.0))=\(encode($0.1))" }.joined(separator: "&")
         return Data(body.utf8)
+    }
+
+    /// The body for `validateEndpoint`. The answer is read with `outcome(statusCode:body:)`:
+    /// `.sent` means the keys are valid and Pushover could be reached.
+    public static func validationBody(token: String, user: String) -> Data {
+        let body = [("token", token), ("user", user)].map { "\(encode($0.0))=\(encode($0.1))" }
+        return Data(body.joined(separator: "&").utf8)
     }
 
     /// Reads Pushover's answer. Success is HTTP 200 with `"status": 1`; a 4xx answer lists what

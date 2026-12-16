@@ -91,6 +91,7 @@ final class LockController {
         observeSystem()
         refreshOverride()
         if settings.notifyOnLock { Notifier.requestAuthorization() }
+        if settings.pushoverEnabled { pushover.checkIfNewBuild() }
         bluetooth.start()
         settingsChanged()
     }
