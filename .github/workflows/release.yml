@@ -1,8 +1,9 @@
 name: Release
 
 # Builds the app (Apple silicon) and publishes it as a GitHub release. Two ways to start it:
-#   - From the Actions tab (also works in the GitHub mobile app): Release > Run workflow,
-#     on main, with a version like 0.2.0. The tag v0.2.0 is created on that commit.
+#   - From the Actions tab (also works in the GitHub mobile app): Release > Run workflow, on
+#     main. Pick a bump type (patch, minor, major) to get the next version after the newest
+#     release tag, or type a version like 0.2.0. The tag v0.2.0 is created on that commit.
 #   - Push a tag: git tag v0.2.0 && git push origin v0.2.0
 #
 # Without secrets the app is ad-hoc signed. To sign with a Developer ID and notarize it,
@@ -19,10 +20,20 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      # checkov:skip=CKV_GHA_7:The input only sets the version number, after a strict format check. The source is always the head of main.
-      version:
-        description: "Version to release, e.g. 0.2.0 (a hyphen, as in 0.2.0-beta.1, makes a prerelease)"
+      # checkov:skip=CKV_GHA_7:The inputs only set the version number, after a strict format check. The source is always the head of main.
+      bump_type:
+        description: "Next version after the newest release tag (ignored if a version is given below)"
         required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      version:
+        description: "Or an exact version, e.g. 0.2.0 (a hyphen, as in 0.2.0-beta.1, makes a prerelease)"
+        required: false
+        default: ""
         type: string
   # Dry run (build and upload, no release) when the release process itself changes.
   pull_request:
@@ -52,6 +63,7 @@ jobs:
       - name: Version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUMP_TYPE: ${{ inputs.bump_type }}
           GH_TOKEN: ${{ github.token }}
         run: |
           publish=false
@@ -59,6 +71,20 @@ jobs:
             if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
               echo "::error::Run the release from main, not $GITHUB_REF_NAME."
               exit 1
+            fi
+            INPUT_VERSION="${INPUT_VERSION//[[:space:]]/}"
+            if [[ -z "$INPUT_VERSION" ]]; then
+              # The newest release tag (vX.Y.Z, prereleases ignored), bumped as asked.
+              latest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+                | sed -n 's|^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+              IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+              case "$INPUT_BUMP_TYPE" in
+                major) INPUT_VERSION="$((major + 1)).0.0" ;;
+                minor) INPUT_VERSION="$major.$((minor + 1)).0" ;;
+                patch) INPUT_VERSION="$major.$minor.$((patch + 1))" ;;
+                *) echo "::error::Unknown bump type '$INPUT_BUMP_TYPE'."; exit 1 ;;
+              esac
+              echo "::notice::Newest release tag v${latest:-none}; $INPUT_BUMP_TYPE bump gives $INPUT_VERSION."
             fi
             tag="v${INPUT_VERSION#v}"
             if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then

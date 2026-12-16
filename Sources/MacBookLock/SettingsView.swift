@@ -119,6 +119,10 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Updates") {
+                UpdateSettings()
+            }
+
             Section("General") {
                 Toggle("Enabled", isOn: $settings.isEnabled)
                 Toggle("Open at login", isOn: $launchAtLogin)
@@ -280,6 +284,61 @@ private struct DeviceList: View {
                     .disabled(device.id == settings.deviceID)
                 }
             }
+        }
+    }
+}
+
+private struct UpdateSettings: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(UpdateService.self) private var updates
+
+    var body: some View {
+        @Bindable var settings = settings
+        Toggle("Check for new versions once a day", isOn: $settings.checkForUpdates)
+            .onChange(of: settings.checkForUpdates) { _, enabled in
+                if enabled { Task { await updates.checkIfDue() } }
+            }
+        Text("""
+            Asks GitHub for the latest release. Nothing is downloaded or installed until you \
+            click Install in the message that offers the new version.
+            """)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        LabeledContent("Installed version") {
+            Text(updates.versionText).textSelection(.enabled)
+        }
+        LabeledContent("Last check") {
+            if let last = settings.lastUpdateCheck {
+                Text(last.formatted(date: .abbreviated, time: .shortened))
+            } else {
+                Text("Never").foregroundStyle(.secondary)
+            }
+        }
+        if let release = updates.available {
+            LabeledContent("Available") {
+                Button("Install \(release.version.description)…") { updates.offer(release) }
+                    .disabled(updates.phase != .idle)
+            }
+        }
+        if !settings.skippedVersion.isEmpty {
+            LabeledContent("Skipped version") {
+                HStack {
+                    Text(settings.skippedVersion)
+                    Button("Forget") { settings.skippedVersion = "" }
+                }
+            }
+        }
+        HStack {
+            Button("Check Now") { Task { await updates.check(userInitiated: true) } }
+                .disabled(updates.phase != .idle)
+            if updates.phase != .idle {
+                ProgressView().controlSize(.small)
+                Text(updates.phase.text).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if let error = updates.lastError {
+            Text(error).font(.caption).foregroundStyle(.orange)
         }
     }
 }

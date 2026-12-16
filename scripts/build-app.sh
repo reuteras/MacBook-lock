@@ -3,7 +3,9 @@
 # The app is for Macs with Apple silicon only (arm64); Intel Macs are not supported.
 #   scripts/build-app.sh
 # Environment:
-#   VERSION=1.2.0            version shown in Finder/About (default: the one in Info.plist)
+#   VERSION=1.2.0            version shown in the menu and Finder (default: the newest v* git tag,
+#                            so a local build matches the release it is based on; without git or
+#                            tags, the 0.0.0 placeholder in Resources/Info.plist)
 #   BUILD_NUMBER=42          CFBundleVersion (default: the one in Info.plist)
 #   CODESIGN_IDENTITY="Developer ID Application: ..."   sign for distribution (default: ad-hoc)
 set -euo pipefail
@@ -27,6 +29,13 @@ cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 
 plist="$app/Contents/Info.plist"
+# The version lives in the git tags (the Release workflow creates them), not in Info.plist.
+if [[ -z "${VERSION:-}" ]] && tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null)"; then
+    VERSION="${tag#v}"
+    if ! git describe --tags --exact-match --match "$tag" >/dev/null 2>&1; then
+        echo "Note: building $(git rev-parse --short HEAD), which has commits after $tag; it is labelled $VERSION."
+    fi
+fi
 if [[ -n "${VERSION:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$plist"
 fi
@@ -44,5 +53,6 @@ fi
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --strict --verbose=2 "$app"
 
-echo "Built: $app"
+echo "Built: $app ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"\
+" build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"))"
 echo "Install: cp -R \"$app\" /Applications/"
