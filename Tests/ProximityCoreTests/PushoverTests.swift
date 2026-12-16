@@ -31,6 +31,17 @@ final class PushoverTests: XCTestCase {
         ])
     }
 
+    func testValidationBodyHasOnlyKeys() {
+        XCTAssertEqual(fields(Pushover.validationBody(token: token, user: user)), ["token": token, "user": user])
+    }
+
+    func testValidationAnswers() {
+        let valid = Data(#"{"status":1,"group":0,"devices":["iphone"],"request":"x"}"#.utf8)
+        XCTAssertEqual(Pushover.outcome(statusCode: 200, body: valid), .sent)
+        let invalid = Data(#"{"user":"invalid","errors":["user key is invalid"],"status":0,"request":"x"}"#.utf8)
+        XCTAssertEqual(Pushover.outcome(statusCode: 400, body: invalid), .rejected("user key is invalid"))
+    }
+
     func testBodyWithoutDateHasNoTimestamp() {
         let message = Pushover.Message(title: "T", text: "M")
         let decoded = fields(Pushover.formBody(token: token, user: user, message: message))

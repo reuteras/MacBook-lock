@@ -222,6 +222,11 @@ private struct PushoverSettings: View {
                 .foregroundStyle(resultIsError ? Color.red : Color.secondary)
         } else if !userKey.isEmpty || !appToken.isEmpty, !keysValid {
             Text("Each key is 30 letters and digits.").font(.caption).foregroundStyle(.orange)
+        } else if settings.pushoverEnabled, let problem = pushover.connectionProblem {
+            Text("Problem: \(problem)")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
         } else if settings.pushoverEnabled, !pushover.hasKeys {
             Text("Add your user key and application token to send notifications.")
                 .font(.caption)
@@ -272,6 +277,11 @@ private struct DeviceList: View {
                         Text(device.id.uuidString.prefix(8))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        if !device.isApple {
+                            Text("Not an Apple device: easier for others to imitate")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     Spacer()
                     Text("\(device.rssi) dBm")
