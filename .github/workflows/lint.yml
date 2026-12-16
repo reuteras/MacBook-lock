@@ -30,6 +30,9 @@ jobs:
           DEFAULT_BRANCH: main
           # The repository is small: lint everything, not only the changed files.
           VALIDATE_ALL_CODEBASE: true
+          # Prettier and Biome format disagree on JSON (spaces vs tabs); Prettier already checks
+          # Markdown and YAML here, so it is the one formatter. Biome lint still runs.
+          VALIDATE_BIOME_FORMAT: false
 
   swiftlint:
     name: SwiftLint

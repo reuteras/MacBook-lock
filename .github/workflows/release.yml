@@ -47,7 +47,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-26
     # The signing secrets are given only to the steps that use them, and only when publishing,
     # so tests and the build script (which a pull request can change) never see them.
     steps:
