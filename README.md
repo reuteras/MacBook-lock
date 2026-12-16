@@ -24,7 +24,11 @@ It never unlocks the Mac for you. Use Touch ID, your password or the built-in
    it does not keep locking you out.
 
 The screen is locked the same way as Control-Command-Q, so it locks immediately, whatever
-your "Require password after sleep" setting.
+your "Require password after sleep" setting. A few seconds after each lock the app asks macOS
+whether the screen really is locked. If it is not, it puts the display to sleep, posts a
+notification and (if set up) sends a Pushover alert. If a future macOS removes the immediate
+lock, the menu shows a warning: then set **Lock Screen › Require password after screen saver
+begins or display is turned off** to **Immediately**.
 
 ## Requirements
 
@@ -133,8 +137,11 @@ How it behaves:
   network never delays a lock.
 - Network and server errors are retried twice (after 5 and 30 seconds). Every attempt and its
   result is written to the log.
-- You are also notified when the iCloud override stops a lock, so a forgotten override does
-  not leave the Mac open without you knowing.
+- You are also notified when automatic locking is switched off, so someone at your unlocked
+  Mac cannot quietly turn it off: when it is turned off or paused, when the chosen device is
+  forgotten, when MacBook Lock is quit from its menu, when the iCloud override appears, and
+  when the override stops a lock.
+- If a lock did not take effect, you get a "did NOT lock" alert.
 - **Priority** chooses Quiet (no sound), Normal or High (sounds even during quiet hours set in
   the Pushover app).
 - The keys are stored in your login keychain, not in the preferences file. The app reads them
@@ -238,6 +245,11 @@ installing that Settings shows "Not present: locking allowed".
 - If the phone runs out of battery or Bluetooth is turned off on it, the Mac locks after the
   out-of-range timeout. Turn that option off if this is a nuisance.
 - When the Mac sleeps, the timers restart on wake so the device has time to reconnect.
+- This is a convenience lock, not a way to prove who you are. Someone near the Mac with Bluetooth
+  equipment can relay your phone's signal, or imitate the device, and so keep an already
+  unlocked Mac from locking (it can never unlock it). An iPhone or Apple Watch on your Apple
+  Account is much harder to imitate than other devices, whose Bluetooth address never changes;
+  Settings marks those devices. Lock the Mac yourself (Control-Command-Q) when it matters.
 
 ## Making a release
 

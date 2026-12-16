@@ -16,20 +16,34 @@ enum ScreenLocker {
         return unsafeBitCast(symbol, to: LockFunction.self)
     }()
 
+    /// False if this macOS no longer has the immediate lock and only the display-sleep
+    /// fallback is left, which locks only with "Require password … Immediately".
+    static var canLockImmediately: Bool { lockFunction != nil }
+
     static func lock() {
         if let lockFunction {
-            _ = lockFunction()
+            let result = lockFunction()
+            if result != 0 { AppLog.warning("SACLockScreenImmediate returned \(result)") }
             return
         }
-        // Fallback: put the display to sleep. This locks only if "Require password after
-        // screen saver begins or display is turned off" is set to "Immediately".
+        sleepDisplay()
+    }
+
+    /// Put the display to sleep. This locks only if "Require password after screen saver
+    /// begins or display is turned off" is set to "Immediately".
+    static func sleepDisplay() {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         process.arguments = ["displaysleepnow"]
-        try? process.run()
+        do {
+            try process.run()
+        } catch {
+            AppLog.warning("Could not run pmset displaysleepnow: \(error.localizedDescription)")
+        }
     }
 
-    /// Whether the login window is currently covering the session.
+    /// Whether the login window is currently covering the session. Asked from the window
+    /// server, so other apps cannot fake it (unlike the screenIsLocked notifications).
     static var isLocked: Bool {
         guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (info["CGSSessionScreenIsLocked"] as? Bool) ?? false

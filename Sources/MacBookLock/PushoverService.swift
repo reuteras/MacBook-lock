@@ -38,16 +38,17 @@ final class PushoverService {
         return saved
     }
 
-    /// Sends the message, retrying network and server errors twice. Logs every attempt.
+    /// Sends the message, retrying network and server errors twice unless `retry` is false
+    /// (when quitting there is no time to wait). Logs every attempt.
     @discardableResult
-    func send(_ message: Pushover.Message) async -> Pushover.Outcome {
+    func send(_ message: Pushover.Message, retry: Bool = true) async -> Pushover.Outcome {
         guard hasKeys else {
             AppLog.warning("Pushover not sent (\(message.title)): application token or user key missing")
             return .rejected("Application token or user key is missing or not 30 characters")
         }
         let body = Pushover.formBody(token: appToken, user: userKey, message: message)
         var outcome = await Self.post(body)
-        for delay in Self.retryDelays where outcome.shouldRetry {
+        for delay in Self.retryDelays where retry && outcome.shouldRetry {
             AppLog.warning("Pushover attempt failed (\(Self.describe(outcome))); trying again in \(delay)")
             try? await Task.sleep(for: delay)
             outcome = await Self.post(body)

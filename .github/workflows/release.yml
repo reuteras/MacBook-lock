@@ -48,13 +48,8 @@ permissions:
 jobs:
   release:
     runs-on: macos-15
-    env:
-      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-      NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-      NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
-      NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+    # The signing secrets are given only to the steps that use them, and only when publishing,
+    # so tests and the build script (which a pull request can change) never see them.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,8 +107,24 @@ jobs:
       - name: Test
         run: swift test
 
+      - name: Signing available
+        if: env.PUBLISH == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          # Records only whether the secrets exist; later steps cannot use secrets in `if:`.
+          {
+            echo "HAS_CERTIFICATE=$([[ -n "$MACOS_CERTIFICATE" ]] && echo true || echo false)"
+            echo "HAS_NOTARY=$([[ -n "$NOTARY_PASSWORD" ]] && echo true || echo false)"
+          } >> "$GITHUB_ENV"
+
       - name: Import signing certificate
-        if: env.MACOS_CERTIFICATE != '' && env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.HAS_CERTIFICATE == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           keychain_password="$(uuidgen)"
@@ -137,7 +148,11 @@ jobs:
         run: scripts/build-app.sh
 
       - name: Notarize
-        if: env.MACOS_CERTIFICATE != '' && env.NOTARY_PASSWORD != '' && env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.HAS_CERTIFICATE == 'true' && env.HAS_NOTARY == 'true'
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
           ditto -c -k --keepParent "build/MacBook Lock.app" build/notarize.zip
           xcrun notarytool submit build/notarize.zip --wait \

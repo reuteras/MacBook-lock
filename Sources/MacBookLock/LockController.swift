@@ -38,13 +38,20 @@ final class LockController {
 
     @ObservationIgnored private var policy: ProximityPolicy
     @ObservationIgnored private var monitoredID: UUID?
-    @ObservationIgnored private var screenLocked = ScreenLocker.isLocked
+    /// When the last automatic lock was started, to check that it worked.
+    @ObservationIgnored private var lockStartedAt: Date?
+    /// The last time macOS reported an unlock. Only used to avoid a false alarm when you unlock
+    /// right after a lock; whether to lock is always decided from the window server.
+    @ObservationIgnored private var lastUnlockReport: Date?
     @ObservationIgnored private var tickTimer: Timer?
     @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     @ObservationIgnored private let overrideSwitch = OverrideSwitch(directory: OverrideSwitch.iCloudDriveDirectory)
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var notifiedOverrideBlock = false
     @ObservationIgnored private var wasEnabled: Bool?
+
+    /// Seconds after a lock before checking that the screen really is locked.
+    private static let lockCheckDelay: Duration = .seconds(3)
 
     init(settings: AppSettings, bluetooth: BluetoothMonitor, pushover: PushoverService) {
         self.settings = settings
@@ -56,6 +63,12 @@ final class LockController {
         let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         AppLog.info("MacBook Lock \(version) (\(build)) started; log file \(AppLog.file.url.path)")
+        if !ScreenLocker.canLockImmediately {
+            AppLog.warning("""
+                The immediate screen lock is not available on this macOS; falling back to display \
+                sleep, which locks only with "Require password … Immediately"
+                """)
+        }
 
         bluetooth.onReading = { [weak self] rssi in
             guard let self else { return }
@@ -102,6 +115,24 @@ final class LockController {
         let until = Date().addingTimeInterval(interval)
         pausedUntil = until
         AppLog.info("Paused until \(until)")
+        protectionOff("paused until \(until.formatted(date: .omitted, time: .shortened))")
+    }
+
+    /// Quit from the menu. Sends the Pushover alert first, waiting at most a few seconds.
+    func quit() {
+        AppLog.event("Quit from the menu")
+        guard settings.pushoverEnabled else { return NSApp.terminate(nil) }
+        let message = protectionOffMessage("MacBook Lock was quit")
+        let pushover = pushover
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { _ = await pushover.send(message, retry: false) }
+                group.addTask { try? await Task.sleep(for: .seconds(3)) }
+                await group.next()
+                group.cancelAll()
+            }
+            NSApp.terminate(nil)
+        }
     }
 
     func resume() {
@@ -129,9 +160,12 @@ final class LockController {
                 AppLog.info("Following device \(name) [\(id.uuidString)]")
             } else {
                 AppLog.info("No device chosen")
+                protectionOff("no device is chosen any more")
             }
         }
         if settings.isEnabled != wasEnabled {
+            // Not at launch (wasEnabled is nil then): only an actual switch is reported.
+            if wasEnabled == true { protectionOff("turned off in MacBook Lock") }
             wasEnabled = settings.isEnabled
             AppLog.info(settings.isEnabled ? "Enabled" : "Disabled")
         }
@@ -154,6 +188,7 @@ final class LockController {
         switch state {
         case .active(let path):
             AppLog.event("Override found at \(path): automatic locking is off until it is removed")
+            protectionOff("\(OverrideSwitch.name) exists in iCloud Drive")
         case .inactive:
             if overrideState.blocksLocking { AppLog.event("Override removed: automatic locking is back on") }
             notifiedOverrideBlock = false
@@ -194,13 +229,21 @@ final class LockController {
         guard !isMeasuringSignal else { return AppLog.info("Lock skipped (\(reason.text)): measuring signal") }
         guard !isPaused else { return AppLog.info("Lock skipped (\(reason.text)): paused") }
         guard settings.deviceID != nil else { return }
-        guard !screenLocked else { return AppLog.info("Lock skipped (\(reason.text)): screen already locked") }
+        // Ask the window server, not our own bookkeeping: a lock that silently failed must not
+        // block the next one, and other apps can post fake screenIsLocked notifications.
+        guard !ScreenLocker.isLocked else {
+            return AppLog.info("Lock skipped (\(reason.text)): screen already locked")
+        }
 
-        screenLocked = true
         let event = LockEvent(date: Date(), reason: reason)
         lastLock = event
         AppLog.event("Locking screen: \(reason.text)")
         ScreenLocker.lock()
+        lockStartedAt = event.date
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.lockCheckDelay)
+            self?.checkLocked(after: event)
+        }
         // Only after locking: the network must never delay a lock.
         sendPushover(title: "\(macName) locked", text: "Locked: \(reason.text).", date: event.date)
         if settings.notifyOnLock {
@@ -209,6 +252,47 @@ final class LockController {
                 body: "Locked at \(event.date.formatted(date: .omitted, time: .shortened)): \(reason.text)."
             )
         }
+    }
+
+    /// Raises the alarm if an automatic lock did not take effect.
+    private func checkLocked(after event: LockEvent) {
+        guard lockStartedAt == event.date else { return }
+        lockStartedAt = nil
+        if ScreenLocker.isLocked { return AppLog.info("Screen lock confirmed") }
+        if let unlocked = lastUnlockReport, unlocked >= event.date {
+            return AppLog.info("Screen was unlocked again within \(Self.lockCheckDelay)")
+        }
+        AppLog.event("Screen is NOT locked \(Self.lockCheckDelay) after locking (\(event.reason.text)); "
+            + "putting the display to sleep")
+        ScreenLocker.sleepDisplay()
+        Notifier.post(
+            title: "MacBook Lock could not lock the screen",
+            body: "Tried to lock (\(event.reason.text)) but the screen stayed unlocked. See the log."
+        )
+        sendPushover(
+            title: "\(macName) did NOT lock",
+            text: "Tried to lock (\(event.reason.text)) but the screen stayed unlocked.",
+            date: event.date
+        )
+    }
+
+    /// Logs that automatic locking was switched off and, if Pushover is on, tells your phone,
+    /// so someone at your unlocked Mac cannot turn it off without you knowing.
+    private func protectionOff(_ why: String) {
+        AppLog.event("Automatic locking off: \(why)")
+        guard settings.pushoverEnabled else { return }
+        let message = protectionOffMessage(why)
+        let pushover = pushover
+        Task { await pushover.send(message) }
+    }
+
+    private func protectionOffMessage(_ why: String) -> Pushover.Message {
+        Pushover.Message(
+            title: "\(macName): automatic locking off",
+            text: "Automatic locking is off: \(why).",
+            priority: settings.pushoverPriority,
+            date: Date()
+        )
     }
 
     /// Sends in the background if Pushover is turned on. Failures are only logged.
@@ -238,14 +322,14 @@ final class LockController {
         let distributed = DistributedNotificationCenter.default()
         observers.append((distributed, distributed.addObserver(
             forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.screenLocked = true }
+        ) { _ in
+            // Logged only: any app can post this notification, so it decides nothing.
             AppLog.info("Screen locked")
         }))
         observers.append((distributed, distributed.addObserver(
             forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.screenLocked = false }
+            MainActor.assumeIsolated { self?.lastUnlockReport = Date() }
             AppLog.info("Screen unlocked")
         }))
 
@@ -255,10 +339,7 @@ final class LockController {
         ) { [weak self] _ in
             // No readings arrive during sleep: give the device time to reconnect.
             AppLog.info("Mac woke from sleep")
-            MainActor.assumeIsolated {
-                self?.policy.restartTiming(at: Date())
-                self?.screenLocked = ScreenLocker.isLocked
-            }
+            MainActor.assumeIsolated { self?.policy.restartTiming(at: Date()) }
         }))
     }
 }

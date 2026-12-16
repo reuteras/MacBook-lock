@@ -66,6 +66,16 @@ struct MenuContentView: View {
                 EmptyView()
             }
 
+            if !ScreenLocker.canLockImmediately {
+                Label(
+                    "This macOS cannot lock the screen immediately. Set Lock Screen › "
+                        + "\"Require password\" to Immediately, or the Mac may stay unlocked.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if bluetooth.managerState == .poweredOff {
                 Label("Bluetooth is off", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -116,7 +126,7 @@ struct MenuContentView: View {
                 }
                 .disabled(settings.deviceID == nil)
                 Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
+                Button("Quit") { controller.quit() }
             }
 
             CheckForUpdatesButton(title: "Check for Updates…")

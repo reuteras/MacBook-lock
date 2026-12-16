@@ -272,6 +272,11 @@ private struct DeviceList: View {
                         Text(device.id.uuidString.prefix(8))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        if !device.isApple {
+                            Text("Not an Apple device: easier for others to imitate")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     Spacer()
                     Text("\(device.rssi) dBm")
