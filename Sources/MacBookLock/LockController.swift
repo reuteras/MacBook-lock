@@ -118,28 +118,6 @@ final class LockController {
         protectionOff("paused until \(until.formatted(date: .omitted, time: .shortened))")
     }
 
-    /// Quit from the menu. Sends the Pushover alert first, waiting at most a few seconds.
-    func quit() {
-        AppLog.event("Quit from the menu")
-        guard settings.pushoverEnabled else { return NSApp.terminate(nil) }
-        let message = protectionOffMessage("MacBook Lock was quit")
-        let pushover = pushover
-        Task {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = await pushover.send(message, retry: false) }
-                group.addTask { try? await Task.sleep(for: .seconds(3)) }
-                await group.next()
-                group.cancelAll()
-            }
-            NSApp.terminate(nil)
-        }
-    }
-
-    func resume() {
-        pausedUntil = nil
-        AppLog.info("Resumed")
-    }
-
     // MARK: - Private
 
     private func settingsChanged() {
@@ -254,6 +232,63 @@ final class LockController {
         }
     }
 
+    private func publish() {
+        if status != policy.status { status = policy.status }
+        if smoothedRSSI != policy.smoothedRSSI { smoothedRSSI = policy.smoothedRSSI }
+        if isArmed != policy.isArmed { isArmed = policy.isArmed }
+    }
+
+    private func observeSystem() {
+        let distributed = DistributedNotificationCenter.default()
+        observers.append((distributed, distributed.addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+        ) { _ in
+            // Logged only: any app can post this notification, so it decides nothing.
+            AppLog.info("Screen locked")
+        }))
+        observers.append((distributed, distributed.addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lastUnlockReport = Date() }
+            AppLog.info("Screen unlocked")
+        }))
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        observers.append((workspace, workspace.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // No readings arrive during sleep: give the device time to reconnect.
+            AppLog.info("Mac woke from sleep")
+            MainActor.assumeIsolated { self?.policy.restartTiming(at: Date()) }
+        }))
+    }
+}
+
+// MARK: - Alerts and lock check
+
+extension LockController {
+    /// Quit from the menu. Sends the Pushover alert first, waiting at most a few seconds.
+    func quit() {
+        AppLog.event("Quit from the menu")
+        guard settings.pushoverEnabled else { return NSApp.terminate(nil) }
+        let message = protectionOffMessage("MacBook Lock was quit")
+        let pushover = pushover
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { _ = await pushover.send(message, retry: false) }
+                group.addTask { try? await Task.sleep(for: .seconds(3)) }
+                await group.next()
+                group.cancelAll()
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    func resume() {
+        pausedUntil = nil
+        AppLog.info("Resumed")
+    }
+
     /// Raises the alarm if an automatic lock did not take effect.
     private func checkLocked(after event: LockEvent) {
         guard lockStartedAt == event.date else { return }
@@ -310,37 +345,6 @@ final class LockController {
             text: "Pushover works. \(macName) will notify you here when it locks.",
             priority: settings.pushoverPriority
         ))
-    }
-
-    private func publish() {
-        if status != policy.status { status = policy.status }
-        if smoothedRSSI != policy.smoothedRSSI { smoothedRSSI = policy.smoothedRSSI }
-        if isArmed != policy.isArmed { isArmed = policy.isArmed }
-    }
-
-    private func observeSystem() {
-        let distributed = DistributedNotificationCenter.default()
-        observers.append((distributed, distributed.addObserver(
-            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-        ) { _ in
-            // Logged only: any app can post this notification, so it decides nothing.
-            AppLog.info("Screen locked")
-        }))
-        observers.append((distributed, distributed.addObserver(
-            forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.lastUnlockReport = Date() }
-            AppLog.info("Screen unlocked")
-        }))
-
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers.append((workspace, workspace.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            // No readings arrive during sleep: give the device time to reconnect.
-            AppLog.info("Mac woke from sleep")
-            MainActor.assumeIsolated { self?.policy.restartTiming(at: Date()) }
-        }))
     }
 }
 
