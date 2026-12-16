@@ -186,6 +186,7 @@ What **Install and Restart** does:
 
 1. Downloads the release ZIP and its `.sha256` file from this repository's GitHub releases
    page (no other address is accepted), and checks that the ZIP matches the checksum.
+   A download larger than 50 MiB is stopped (a release is under 1 MB).
 2. Unpacks it and checks the app inside: valid code signature, bundle identifier
    `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build. If your
    installed copy is signed with a Developer ID, the new one must be signed by the same team.
