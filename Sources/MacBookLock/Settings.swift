@@ -20,6 +20,11 @@ final class AppSettings {
     /// Send a Pushover notification (iPhone, Apple Watch) after each lock.
     var pushoverEnabled: Bool { didSet { save(pushoverEnabled, Keys.pushoverEnabled) } }
     var pushoverPriority: Pushover.Priority { didSet { save(pushoverPriority.rawValue, Keys.pushoverPriority) } }
+    /// Look for a new release on GitHub once a day. Off unless the user turns it on.
+    var checkForUpdates: Bool { didSet { save(checkForUpdates, Keys.checkForUpdates) } }
+    /// A version the user chose to skip: not offered again by the automatic check.
+    var skippedVersion: String { didSet { save(skippedVersion, Keys.skippedVersion) } }
+    var lastUpdateCheck: Date? { didSet { save(lastUpdateCheck, Keys.lastUpdateCheck) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -32,7 +37,9 @@ final class AppSettings {
             Keys.deviceName: "",
             Keys.notifyOnLock: true,
             Keys.pushoverEnabled: false,
-            Keys.pushoverPriority: Pushover.Priority.normal.rawValue
+            Keys.pushoverPriority: Pushover.Priority.normal.rawValue,
+            Keys.checkForUpdates: false,
+            Keys.skippedVersion: ""
         ])
         isEnabled = defaults.bool(forKey: Keys.enabled)
         deviceID = defaults.string(forKey: Keys.deviceID).flatMap(UUID.init(uuidString:))
@@ -44,6 +51,9 @@ final class AppSettings {
         notifyOnLock = defaults.bool(forKey: Keys.notifyOnLock)
         pushoverEnabled = defaults.bool(forKey: Keys.pushoverEnabled)
         pushoverPriority = Pushover.Priority(rawValue: defaults.integer(forKey: Keys.pushoverPriority)) ?? .normal
+        checkForUpdates = defaults.bool(forKey: Keys.checkForUpdates)
+        skippedVersion = defaults.string(forKey: Keys.skippedVersion) ?? ""
+        lastUpdateCheck = defaults.object(forKey: Keys.lastUpdateCheck) as? Date
     }
 
     private func save(_ value: Any?, _ key: String) {
@@ -72,5 +82,8 @@ final class AppSettings {
         static let notifyOnLock = "notifyOnLock"
         static let pushoverEnabled = "pushoverEnabled"
         static let pushoverPriority = "pushoverPriority"
+        static let checkForUpdates = "checkForUpdates"
+        static let skippedVersion = "skippedVersion"
+        static let lastUpdateCheck = "lastUpdateCheck"
     }
 }

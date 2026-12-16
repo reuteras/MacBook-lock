@@ -8,6 +8,7 @@ struct MacBookLockApp: App {
     @State private var controller: LockController
     @State private var measure: MeasureModel
     @State private var pushover: PushoverService
+    @State private var updates: UpdateService
 
     init() {
         let settings = AppSettings()
@@ -15,6 +16,7 @@ struct MacBookLockApp: App {
         let pushover = PushoverService()
         let controller = LockController(settings: settings, bluetooth: bluetooth, pushover: pushover)
         _pushover = State(initialValue: pushover)
+        _updates = State(initialValue: UpdateService(settings: settings))
         _settings = State(initialValue: settings)
         _bluetooth = State(initialValue: bluetooth)
         _controller = State(initialValue: controller)
@@ -27,6 +29,7 @@ struct MacBookLockApp: App {
                 .environment(settings)
                 .environment(bluetooth)
                 .environment(controller)
+                .environment(updates)
         } label: {
             Image(systemName: menuBarSymbol)
         }
@@ -39,6 +42,7 @@ struct MacBookLockApp: App {
                 .environment(bluetooth)
                 .environment(controller)
                 .environment(pushover)
+                .environment(updates)
         }
 
         Window("Measure Signal", id: "measure") {

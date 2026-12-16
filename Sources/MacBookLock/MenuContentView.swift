@@ -7,6 +7,7 @@ struct MenuContentView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(BluetoothMonitor.self) private var bluetooth
     @Environment(LockController.self) private var controller
+    @Environment(UpdateService.self) private var updates
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -14,7 +15,13 @@ struct MenuContentView: View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 10) {
             Toggle(isOn: $settings.isEnabled) {
-                Text("MacBook Lock").font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MacBook Lock").font(.headline)
+                    Text("Version \(updates.versionText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
             .toggleStyle(.switch)
 
@@ -71,6 +78,15 @@ struct MenuContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let release = updates.available {
+                Button {
+                    updates.offer(release)
+                } label: {
+                    Label("Update available: \(release.version.description)", systemImage: "arrow.down.circle")
+                }
+                .disabled(updates.phase != .idle)
+            }
+
             Divider()
 
             HStack {
@@ -102,6 +118,8 @@ struct MenuContentView: View {
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
+
+            CheckForUpdatesButton(title: "Check for Updates…")
         }
         .padding(14)
         .frame(width: 300)

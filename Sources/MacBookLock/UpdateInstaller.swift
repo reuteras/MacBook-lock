@@ -1,0 +1,213 @@
+import CryptoKit
+import Foundation
+import ProximityCore
+import Security
+
+/// Downloads, checks and installs an update.
+///
+/// The download is checked against the release's SHA-256 file, and the unpacked app must be a
+/// valid, Apple silicon build of this app with the expected version (and, if this copy is
+/// signed with a Developer ID, the same team). A small shell script then waits for the app to
+/// quit, swaps the new app in, removes the quarantine flag and opens it. If anything fails
+/// before the swap, nothing changes.
+enum UpdateInstaller {
+    struct UpdateError: LocalizedError {
+        let message: String
+        init(_ message: String) { self.message = message }
+        var errorDescription: String? { message }
+    }
+
+    /// Where this app is, if it can be replaced from here.
+    static func installTarget() throws -> URL {
+        let target = Bundle.main.bundleURL
+        guard target.pathExtension == "app" else {
+            throw UpdateError("MacBook Lock is not running from an app bundle.")
+        }
+        guard !target.path.contains("/AppTranslocation/") else {
+            throw UpdateError("""
+                macOS runs this copy from a temporary location. Move MacBook Lock to the \
+                Applications folder, open it from there and try again.
+                """)
+        }
+        let parent = target.deletingLastPathComponent().path
+        guard FileManager.default.isWritableFile(atPath: parent) else {
+            throw UpdateError("No permission to replace the app in \(parent). Update it by hand (see the README).")
+        }
+        return target
+    }
+
+    static func fetchLatestRelease() async throws -> UpdateCheck.Release {
+        guard let url = URL(string: UpdateCheck.latestReleaseEndpoint) else { throw UpdateError("Invalid address") }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("MacBookLock-update-check", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try checkStatus(response, what: "GitHub")
+        return try UpdateCheck.release(fromJSON: data)
+    }
+
+    /// Downloads the ZIP, checks its SHA-256 and unpacks it. Returns the unpacked app.
+    static func download(_ release: UpdateCheck.Release, into work: URL) async throws -> URL {
+        let (checksumData, checksumResponse) = try await URLSession.shared.data(from: release.checksumURL)
+        try checkStatus(checksumResponse, what: "The checksum download")
+        guard let expected = UpdateCheck.checksum(
+            fromFile: String(bytes: checksumData, encoding: .utf8) ?? "", fileName: release.zipName
+        ) else { throw UpdateError("The release's checksum file could not be read.") }
+
+        let (downloaded, zipResponse) = try await URLSession.shared.download(from: release.zipURL)
+        try checkStatus(zipResponse, what: "The download")
+        let zip = work.appendingPathComponent(release.zipName)
+        try FileManager.default.moveItem(at: downloaded, to: zip)
+
+        let digest = SHA256.hash(data: try Data(contentsOf: zip, options: .mappedIfSafe))
+        let actual = digest.map { String(format: "%02x", $0) }.joined()
+        guard actual == expected else {
+            throw UpdateError("The download does not match its SHA-256 checksum.")
+        }
+        AppLog.info("Update download verified: SHA-256 \(actual)")
+
+        let unpacked = work.appendingPathComponent("unpacked")
+        try run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
+        let apps = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "app" }
+        guard apps.count == 1, let app = apps.first else {
+            throw UpdateError("The download does not contain exactly one app.")
+        }
+        return app
+    }
+
+    /// Checks that the unpacked app is what it claims to be before it replaces this one.
+    static func verify(_ app: URL, release: UpdateCheck.Release) throws {
+        guard let bundle = Bundle(url: app), bundle.bundleIdentifier == Bundle.main.bundleIdentifier else {
+            throw UpdateError("The downloaded app is not MacBook Lock.")
+        }
+        let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
+        guard version == release.version.description else {
+            throw UpdateError("The downloaded app is version \(version ?? "?"), not \(release.version).")
+        }
+        let archs = bundle.executableArchitectures?.map(\.intValue) ?? []
+        guard archs == [NSBundleExecutableArchitectureARM64] else {
+            throw UpdateError("The downloaded app is not an Apple silicon build.")
+        }
+        let staticCode = try staticCode(for: app)
+        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
+        let status = SecStaticCodeCheckValidity(staticCode, flags, nil)
+        guard status == errSecSuccess else {
+            throw UpdateError("The downloaded app's code signature is not valid (error \(status)).")
+        }
+        if let currentTeam = teamIdentifier(of: try ownStaticCode()) {
+            let newTeam = teamIdentifier(of: staticCode)
+            guard newTeam == currentTeam else {
+                throw UpdateError("The downloaded app is signed by \(newTeam ?? "no team"), not by \(currentTeam).")
+            }
+        }
+    }
+
+    private static func staticCode(for url: URL) throws -> SecStaticCode {
+        var code: SecStaticCode?
+        let status = SecStaticCodeCreateWithPath(url as CFURL, [], &code)
+        guard status == errSecSuccess, let code else {
+            throw UpdateError("The downloaded app's code signature could not be read (error \(status)).")
+        }
+        return code
+    }
+
+    private static func ownStaticCode() throws -> SecStaticCode {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
+            throw UpdateError("This app's own code signature could not be read.")
+        }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
+            throw UpdateError("This app's own code signature could not be read.")
+        }
+        return staticCode
+    }
+
+    /// The Developer ID team, or nil for an ad-hoc signature.
+    private static func teamIdentifier(of code: SecStaticCode) -> String? {
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+            == errSecSuccess, let info = info as? [String: Any] else { return nil }
+        return info[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    /// Starts the script that replaces the app once this process has quit.
+    static func start(newApp: URL, target: URL, work: URL, version: UpdateCheck.Version) throws {
+        let script = work.appendingPathComponent("install.sh")
+        try Data(installScript.utf8).write(to: script)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [
+            script.path,
+            String(ProcessInfo.processInfo.processIdentifier),
+            newApp.path,
+            target.path,
+            work.path,
+            AppLog.file.url.path,
+            version.description
+        ]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
+
+    /// Arguments: app PID, new app, installed app, work folder, log file, version.
+    private static let installScript = #"""
+        #!/bin/bash
+        # Installs a downloaded and verified MacBook Lock update. Started by the app, which then quits.
+        set -u
+        pid="$1" new_app="$2" target="$3" work="$4" log="$5" version="$6"
+        note() { printf '%s INFO  Updater: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log"; }
+
+        # Wait up to 30 seconds for MacBook Lock to quit.
+        for _ in $(seq 1 150); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.2
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            note "MacBook Lock did not quit; update to $version not installed"
+            rm -rf "$work"
+            exit 1
+        fi
+
+        if ! mv "$target" "$work/previous.app"; then
+            note "could not move the old version away; update to $version not installed"
+            open "$target"
+            rm -rf "$work"
+            exit 1
+        fi
+        if ! mv "$new_app" "$target"; then
+            note "could not move version $version into place; restoring the old version"
+            mv "$work/previous.app" "$target"
+            open "$target"
+            rm -rf "$work"
+            exit 1
+        fi
+
+        # The same command as in the README: the release builds are not notarized.
+        xattr -dr com.apple.quarantine "$target"
+        note "installed version $version at $target; opening it"
+        open "$target" || note "could not open $target; open it by hand"
+        rm -rf "$work"
+        """#
+
+    static func checkStatus(_ response: URLResponse, what: String) throws {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw UpdateError("\(what) failed with HTTP \(code).") }
+    }
+
+    private static func run(_ tool: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw UpdateError("\(tool) failed with status \(process.terminationStatus).")
+        }
+    }
+}

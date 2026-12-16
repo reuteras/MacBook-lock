@@ -34,17 +34,28 @@ your "Require password after sleep" setting.
 - An iPhone or Apple Watch signed in to the same Apple Account as the Mac works best: macOS
   then recognises the device even though its Bluetooth address changes regularly for privacy.
 
-## Download
+## Install
+
+### Download a release
 
 Ready-built versions are on the [Releases](https://github.com/reuteras/MacBook-lock/releases)
-page. Unzip, move **MacBook Lock** to Applications and open it. If the release notes say the
-build is not notarized, run this once before opening it:
+page.
 
-```sh
-xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
-```
+1. Download `MacBook-Lock-<version>.zip` and unzip it.
+2. Move **MacBook Lock** to Applications.
+3. The release builds are not notarized by Apple, so macOS refuses to open them until you
+   remove the quarantine flag. Run this once:
 
-## Build and install
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
+   ```
+
+4. Open **MacBook Lock**. macOS asks for Bluetooth access the first time; allow it.
+
+If you want to check the download, the release also has a `.sha256` file:
+`shasum -a 256 -c MacBook-Lock-<version>.zip.sha256` should print `OK`.
+
+### Build from source
 
 ```sh
 git clone https://github.com/reuteras/MacBook-lock.git
@@ -54,8 +65,11 @@ cp -R "build/MacBook Lock.app" /Applications/
 open "/Applications/MacBook Lock.app"
 ```
 
-The app is ad-hoc signed, which is enough to run it on your own Mac. macOS asks for
-Bluetooth access the first time; allow it. (After rebuilding you may be asked again.)
+The app is ad-hoc signed, which is enough to run it on your own Mac. A build you made
+yourself is not quarantined, so the `xattr` step is not needed. The build gets its version
+from the newest release tag (`v0.3.0` gives 0.3.0), so it matches the release it is based on;
+`VERSION=1.2.3 scripts/build-app.sh` sets another one. macOS asks for Bluetooth
+access the first time; allow it. (After rebuilding you may be asked again.)
 
 ## Setup
 
@@ -70,6 +84,8 @@ Bluetooth access the first time; allow it. (After rebuilding you may be asked ag
    set the suggested threshold (a few dB above the average at that spot, so it locks there
    reliably). Automatic locking is paused while it measures.
 4. Turn on **Open at login**.
+5. Optional: turn on **Check for new versions once a day** under **Updates** (see
+   [Updates](#updates)).
 
 From the menu bar you can also pause the app (for 15 minutes, 1 hour or 4 hours) and lock
 the screen immediately.
@@ -125,6 +141,79 @@ How it behaves:
   once at launch. The release builds are not signed with a Developer ID, so after installing a
   new version macOS may ask once whether MacBook Lock may use them: choose **Always Allow**.
 
+## Updates
+
+To see which version you have, click the lock icon in the menu bar: the version is under
+the name, for example "Version 0.3.0 (42)". The number in brackets is the build number. It is
+also in **Settings › Updates**, at the start of every run in the [log](#log-and-notifications),
+and in Finder (select the app, then **File › Get Info**).
+
+### Automatic update check
+
+MacBook Lock can look for new versions on GitHub. It is off by default.
+
+1. Open **Settings › Updates** and turn on **Check for new versions once a day**. Or click
+   **Check for Updates…** in the menu (or **Check Now** in Settings) whenever you like.
+2. When there is a newer release, a message shows its version and release notes, with three
+   choices:
+   - **Install and Restart** downloads and installs it (see below).
+   - **Later** does nothing now. The menu shows "Update available" so you can install it from
+     there.
+   - **Skip This Version** stops the daily check offering that version. A check you start
+     yourself still shows it, and Settings has a button to forget the skipped version.
+
+The check asks `api.github.com` for the latest release of this repository. It sends no
+personal data and downloads nothing until you click **Install and Restart**. Prereleases are
+never offered.
+
+What **Install and Restart** does:
+
+1. Downloads the release ZIP and its `.sha256` file from this repository's GitHub releases
+   page (no other address is accepted), and checks that the ZIP matches the checksum.
+2. Unpacks it and checks the app inside: valid code signature, bundle identifier
+   `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build. If your
+   installed copy is signed with a Developer ID, the new one must be signed by the same team.
+3. Quits MacBook Lock. A small helper script then replaces the app where it is installed
+   (normally `/Applications/MacBook Lock.app`), runs the same
+   `xattr -dr com.apple.quarantine` command as in [Install](#install) on it, and opens the
+   new version.
+
+If a step fails, the installed version is left as it was and you see why. If replacing the
+app fails half way, the script puts the old version back. Every step is written to the
+[log](#log-and-notifications). The update can only be installed if your user account may
+write to the folder the app is in. If it may not, update by hand.
+
+The release builds are ad-hoc signed, so the checks prove that the download is complete and
+came from this repository's releases page over HTTPS. They cannot prove who built it the way a
+Developer ID signature would.
+
+After an update macOS may ask again for Bluetooth access, and once whether MacBook Lock may
+use the Pushover keys in the keychain: choose **Always Allow**. **Open at login** stays on.
+
+### Updating by hand
+
+1. Download the new `MacBook-Lock-<version>.zip` from the
+   [Releases](https://github.com/reuteras/MacBook-lock/releases) page and unzip it.
+2. Quit MacBook Lock (menu › **Quit**).
+3. Replace the old app: drag the new **MacBook Lock** to Applications and choose **Replace**,
+   or in Terminal:
+
+   ```sh
+   rm -rf "/Applications/MacBook Lock.app"
+   mv ~/Downloads/"MacBook Lock.app" /Applications/
+   ```
+
+4. Remove the quarantine flag again. This is needed after every manual update:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
+   ```
+
+5. Open MacBook Lock. Your settings and chosen device are kept.
+
+If you build from source, `git pull`, run `scripts/build-app.sh` and copy the app to
+Applications as in [Build from source](#build-from-source), after quitting the running app.
+
 ## Emergency override (iCloud Drive)
 
 In case a bug makes the app lock the Mac when it should not, there is an off switch you can
@@ -156,9 +245,11 @@ The `Release` workflow tests, builds the app for Apple silicon and publishes it 
 GitHub release with a ZIP file and its SHA-256. Start it either way:
 
 - **From the Actions tab** (works in the GitHub mobile app too): open **Actions → Release →
-  Run workflow**, keep the branch on `main`, enter a version such as `0.1.0` and run it. The
-  tag `v0.1.0` is created on the commit that was built. The run stops early if the tag
-  already exists.
+  Run workflow** and keep the branch on `main`. Choose a **bump type** and run it: `patch`
+  turns the newest release tag `v0.3.0` into `0.3.1`, `minor` into `0.4.0`, `major` into
+  `1.0.0`. Prerelease tags are ignored when counting. To choose the version yourself, type it
+  (for example `0.4.0-beta.1`) in the version field; the bump type is then ignored. The tag is
+  created on the commit that was built. The run stops early if the tag already exists.
 - **By pushing a tag:**
 
   ```sh
@@ -166,7 +257,10 @@ GitHub release with a ZIP file and its SHA-256. Start it either way:
   git push origin v0.1.0
   ```
 
-Tags with a hyphen (for example `v0.2.0-beta.1`) become prereleases. The app is ad-hoc
+The version number lives only in the Git tags: the workflow writes it into the built app's
+`Info.plist`, and `Resources/Info.plist` keeps the placeholder `0.0.0`. Nothing has to be
+bumped by hand before a release. Tags with a hyphen (for example `v0.2.0-beta.1`) become
+prereleases. The app is ad-hoc
 signed unless you add a Developer ID certificate and notarization credentials as repository
 secrets; the list is at the top of `.github/workflows/release.yml`.
 
@@ -174,9 +268,9 @@ secrets; the list is at the top of `.github/workflows/release.yml`.
 
 | Path                       | Contents                                                                                                                                                                                               |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers). Platform independent.                                                                                                                              |
-| `Tests/ProximityCoreTests` | Unit tests for the decision logic (`swift test`, also runs on Linux).                                                                                                                                  |
-| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, SwiftUI menu bar UI.                                                                                                                            |
+| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers), plus parts of Pushover and the update check that need no network. Platform independent.                                                            |
+| `Tests/ProximityCoreTests` | Unit tests for `ProximityCore` (`swift test`, also runs on Linux).                                                                                                                                     |
+| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, update installer, SwiftUI menu bar UI.                                                                                                          |
 | `Resources/Info.plist`     | App bundle settings, including the Bluetooth usage text.                                                                                                                                               |
 | `Resources/AppIcon`        | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                                                                                                         |
 | `scripts/make_icns.py`     | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                                                                                                             |
