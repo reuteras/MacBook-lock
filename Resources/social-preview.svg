@@ -9,7 +9,7 @@
     </linearGradient>
   </defs>
   <rect width="1280" height="640" fill="url(#page)"/>
-  <svg x="83" y="120" width="400" height="400" viewBox="0 0 1024 1024">
+  <g transform="translate(83 120) scale(0.390625)">
       <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#3B7BF6"/>
@@ -36,7 +36,7 @@
     </g>
     <circle cx="512" cy="566" r="34" fill="#2550C9"/>
     <path d="M 494 580 L 482 652 H 542 L 530 580 Z" fill="#2550C9"/>
-  </svg>
+  </g>
   <g font-family="Inter, -apple-system, Helvetica Neue, sans-serif" fill="#FFFFFF">
     <text x="512" y="282" font-size="88" font-weight="700">MacBook Lock</text>
     <text x="514" y="352" font-size="34" fill="#C9D6F5">Locks your Mac when you walk away</text>
