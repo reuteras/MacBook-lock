@@ -8,7 +8,9 @@ final class LockPolicyTests: XCTestCase {
 
     /// Applies an event on the Mac and delivers the resulting (or a heartbeat) payload.
     private func send(
-        _ policy: inout LockPolicy, _ event: PeerStateMachine.Event? = nil, reason: PeerReason? = nil
+        _ policy: inout LockPolicy, // codespell:ignore inout
+        _ event: PeerStateMachine.Event? = nil,
+        reason: PeerReason? = nil
     ) -> LockReason? {
         var sendReason = reason ?? .heartbeat
         if let event, let changed = mac.handle(event), reason == nil {

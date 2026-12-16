@@ -420,7 +420,7 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log` and the system log, category 
 2. Windows agent MVP: pairing, listener, lock, ACK.
 3. Mac `PeerNotifier`, settings UI, menu items.
 4. Beta behind a "Peer Lock (experimental)" toggle.
-5. Docs: README section, threat model summary, firewall notes.
+5. Docs: readme section, threat model summary, firewall notes.
 
 ## 18. Open questions
 

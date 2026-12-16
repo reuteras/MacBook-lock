@@ -8,7 +8,11 @@ final class ReplayGuardTests: XCTestCase {
 
     /// Offers one message; returns the rejection, or nil when accepted.
     private func offer(
-        _ guardState: inout ReplayGuard, _ session: String, seq: UInt64, at timestamp: Int64, now clock: Int64? = nil
+        _ guardState: inout ReplayGuard, // codespell:ignore inout
+        _ session: String,
+        seq: UInt64,
+        at timestamp: Int64,
+        now clock: Int64? = nil
     ) -> PeerRejection? {
         do {
             try guardState.accept(session: session, seq: seq, timestamp: timestamp, nowMs: clock ?? now)

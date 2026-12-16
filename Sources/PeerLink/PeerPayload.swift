@@ -95,10 +95,10 @@ public struct StatePayload: Codable, Equatable, Sendable {
     /// frames must carry `reason: pair_confirm` and STATE frames must not.
     public func isValid(for type: PeerMessageType) -> Bool {
         guard version == Self.schemaVersion,
-              PeerSession.isValid(session),
-              seq >= 1,
-              timestamp >= 0,
-              PeerTiming.heartbeatIntervalRangeMs.contains(intervalMs)
+            PeerSession.isValid(session),
+            seq >= 1,
+            timestamp >= 0,
+            PeerTiming.heartbeatIntervalRangeMs.contains(intervalMs)
         else { return false }
         switch type {
         case .state:

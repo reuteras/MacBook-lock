@@ -61,7 +61,7 @@ public struct PeerReceiver: Sendable {
         let plaintext = try PeerFrame.open(datagram, key: peer.key)
         // 4. Schema.
         guard let payload = PeerJSON.decode(StatePayload.self, from: plaintext),
-              payload.isValid(for: type)
+            payload.isValid(for: type)
         else { throw .schema }
         // 5 + 6. Clock skew, then replay.
         try peer.guardState.accept(

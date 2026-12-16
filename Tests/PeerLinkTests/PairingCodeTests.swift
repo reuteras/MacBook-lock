@@ -10,8 +10,11 @@ final class PairingCodeTests: XCTestCase {
     }
 
     func testBase32RFC4648Vectors() {
-        let cases = ["": "", "f": "MY", "fo": "MZXQ", "foo": "MZXW6", "foob": "MZXW6YQ",
-                     "fooba": "MZXW6YTB", "foobar": "MZXW6YTBOI"]
+        // RFC 4648 section 10 test vectors.
+        let cases = [
+            "": "", "f": "MY", "fo": "MZXQ", "foo": "MZXW6", "foob": "MZXW6YQ", // codespell:ignore fo
+            "fooba": "MZXW6YTB", "foobar": "MZXW6YTBOI"
+        ]
         for (plain, encoded) in cases {
             XCTAssertEqual(Base32.encode(Array(plain.utf8)), encoded)
             XCTAssertEqual(Base32.decode(encoded), Array(plain.utf8))

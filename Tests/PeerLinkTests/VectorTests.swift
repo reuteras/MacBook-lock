@@ -53,7 +53,7 @@ final class VectorTests: XCTestCase {
         var checked = 0
         for vector in file.frames {
             guard let typeByte = vector.msgType, let sender = vector.senderId,
-                  let nonce = vector.nonceHex, let payload = vector.payload
+                let nonce = vector.nonceHex, let payload = vector.payload
             else { continue }
             let frame = try PeerFrame.seal(
                 type: try XCTUnwrap(PeerMessageType(rawValue: typeByte)),
