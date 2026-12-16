@@ -329,16 +329,26 @@ private struct UpdateSettings: View {
                 }
             }
         }
+        CheckForUpdatesButton(title: "Check Now")
+        if let error = updates.lastError {
+            Text(error).font(.caption).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Starts a check the user asked for, with a spinner while the updater is busy.
+struct CheckForUpdatesButton: View {
+    @Environment(UpdateService.self) private var updates
+    let title: String
+
+    var body: some View {
         HStack {
-            Button("Check Now") { Task { await updates.check(userInitiated: true) } }
+            Button(title) { Task { await updates.check(userInitiated: true) } }
                 .disabled(updates.phase != .idle)
             if updates.phase != .idle {
                 ProgressView().controlSize(.small)
                 Text(updates.phase.text).font(.caption).foregroundStyle(.secondary)
             }
-        }
-        if let error = updates.lastError {
-            Text(error).font(.caption).foregroundStyle(.orange)
         }
     }
 }

@@ -53,6 +53,7 @@ fi
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --strict --verbose=2 "$app"
 
-echo "Built: $app ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"\
-" build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"))"
+built_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+built_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+echo "Built: $app ($built_version build $built_number)"
 echo "Install: cp -R \"$app\" /Applications/"

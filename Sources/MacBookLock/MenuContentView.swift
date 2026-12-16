@@ -119,16 +119,7 @@ struct MenuContentView: View {
                 Button("Quit") { NSApp.terminate(nil) }
             }
 
-            HStack {
-                Button("Check for Updates…") {
-                    Task { await updates.check(userInitiated: true) }
-                }
-                .disabled(updates.phase != .idle)
-                if updates.phase != .idle {
-                    ProgressView().controlSize(.small)
-                    Text(updates.phase.text).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            CheckForUpdatesButton(title: "Check for Updates…")
         }
         .padding(14)
         .frame(width: 300)

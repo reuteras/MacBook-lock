@@ -115,8 +115,10 @@ enum UpdateInstaller {
     private static func ownStaticCode() throws -> SecStaticCode {
         var code: SecCode?
         var staticCode: SecStaticCode?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else {
+            throw UpdateError("This app's own code signature could not be read.")
+        }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
             throw UpdateError("This app's own code signature could not be read.")
         }
         return staticCode

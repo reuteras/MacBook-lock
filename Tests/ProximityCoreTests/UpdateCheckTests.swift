@@ -27,8 +27,10 @@ final class UpdateCheckTests: XCTestCase {
     }
 
     func testOrdersVersions() throws {
-        let ordered = ["0.2.0", "0.3.0", "0.10.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta",
-                       "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "2.0.0"]
+        let ordered = [
+            "0.2.0", "0.3.0", "0.10.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta",
+            "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1", "2.0.0"
+        ]
         let versions = try ordered.map(version)
         for (lower, higher) in zip(versions, versions.dropFirst()) {
             XCTAssertLessThan(lower, higher)

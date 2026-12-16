@@ -98,39 +98,15 @@ public enum UpdateCheck {
         }
     }
 
-    private struct GitHubRelease: Decodable {
-        struct Asset: Decodable {
-            let name: String
-            let browserDownloadURL: String
-
-            enum CodingKeys: String, CodingKey {
-                case name
-                case browserDownloadURL = "browser_download_url"
-            }
-        }
-
-        let tagName: String
-        let name: String?
-        let body: String?
-        let htmlURL: String
-        let draft: Bool
-        let prerelease: Bool
-        let assets: [Asset]
-
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name"
-            case name, body, draft, prerelease, assets
-            case htmlURL = "html_url"
-        }
-    }
-
     /// The name the release workflow gives the app's ZIP file.
     public static func zipName(for version: Version) -> String { "MacBook-Lock-\(version).zip" }
 
     /// Reads the answer from `latestReleaseEndpoint`. Only accepts downloads from this
     /// repository on github.com over HTTPS.
     public static func release(fromJSON data: Data) throws -> Release {
-        guard let answer = try? JSONDecoder().decode(GitHubRelease.self, from: data) else {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let answer = try? decoder.decode(GitHubReleaseAnswer.self, from: data) else {
             throw CheckError.unreadableAnswer
         }
         guard !answer.draft, !answer.prerelease else {
@@ -143,9 +119,9 @@ public enum UpdateCheck {
         let checksumName = zipName + ".sha256"
         let zipURL = try downloadURL(named: zipName, in: answer.assets)
         let checksumURL = try downloadURL(named: checksumName, in: answer.assets)
-        let pageURL = trustedURL(answer.htmlURL, pathPrefix: "/\(repository)/releases/")
+        let pageURL = trustedURL(answer.htmlUrl, pathPrefix: "/\(repository)/releases/")
             ?? URL(string: releasesPage)
-        guard let pageURL else { throw CheckError.untrustedURL(answer.htmlURL) }
+        guard let pageURL else { throw CheckError.untrustedURL(answer.htmlUrl) }
         return Release(
             version: version,
             tag: answer.tagName,
@@ -158,17 +134,17 @@ public enum UpdateCheck {
         )
     }
 
-    private static func downloadURL(named name: String, in assets: [GitHubRelease.Asset]) throws -> URL {
+    private static func downloadURL(named name: String, in assets: [GitHubReleaseAnswer.Asset]) throws -> URL {
         guard let asset = assets.first(where: { $0.name == name }) else { throw CheckError.missingAsset(name) }
-        guard let url = trustedURL(asset.browserDownloadURL, pathPrefix: "/\(repository)/releases/download/") else {
-            throw CheckError.untrustedURL(asset.browserDownloadURL)
+        guard let url = trustedURL(asset.browserDownloadUrl, pathPrefix: "/\(repository)/releases/download/") else {
+            throw CheckError.untrustedURL(asset.browserDownloadUrl)
         }
         return url
     }
 
     private static func trustedURL(_ text: String, pathPrefix: String) -> URL? {
-        guard let url = URL(string: text), url.scheme == "https", url.host == "github.com",
-              url.path.hasPrefix(pathPrefix), !url.path.contains("..") else { return nil }
+        guard let url = URL(string: text), url.scheme == "https", url.host == "github.com" else { return nil }
+        guard url.path.hasPrefix(pathPrefix), !url.path.contains("..") else { return nil }
         return url
     }
 
@@ -177,8 +153,8 @@ public enum UpdateCheck {
     public static func checksum(fromFile text: String, fileName: String) -> String? {
         guard let line = text.split(whereSeparator: \.isNewline).first else { return nil }
         let fields = line.split(separator: " ", omittingEmptySubsequences: true)
-        guard let digest = fields.first?.lowercased(), digest.count == 64,
-              digest.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { return nil }
+        guard let digest = fields.first?.lowercased(), digest.count == 64 else { return nil }
+        guard digest.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { return nil }
         if fields.count > 1 {
             // shasum marks binary mode with a leading "*".
             var name = fields[1...].joined(separator: " ")
@@ -193,4 +169,20 @@ public enum UpdateCheck {
         guard let current = Version(current) else { return true }
         return release.version > current
     }
+}
+
+/// The fields used from GitHub's release answer (snake_case keys are converted on decoding).
+private struct GitHubReleaseAnswer: Decodable {
+    struct Asset: Decodable {
+        let name: String
+        let browserDownloadUrl: String
+    }
+
+    let tagName: String
+    let name: String?
+    let body: String?
+    let htmlUrl: String
+    let draft: Bool
+    let prerelease: Bool
+    let assets: [Asset]
 }

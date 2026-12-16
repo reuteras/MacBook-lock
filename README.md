@@ -257,7 +257,7 @@ GitHub release with a ZIP file and its SHA-256. Start it either way:
   git push origin v0.1.0
   ```
 
-The version number lives only in the git tags: the workflow writes it into the built app's
+The version number lives only in the Git tags: the workflow writes it into the built app's
 `Info.plist`, and `Resources/Info.plist` keeps the placeholder `0.0.0`. Nothing has to be
 bumped by hand before a release. Tags with a hyphen (for example `v0.2.0-beta.1`) become
 prereleases. The app is ad-hoc
