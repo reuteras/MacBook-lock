@@ -288,21 +288,22 @@ secrets; the list is at the top of `.github/workflows/release.yml`.
 
 ## Project layout
 
-| Path                       | Contents                                                                                                                                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Sources/ProximityCore`    | The decision logic (smoothing, thresholds, timers), plus parts of Pushover and the update check that need no network. Platform independent.                                                            |
-| `Tests/ProximityCoreTests` | Unit tests for `ProximityCore` (`swift test`, also runs on Linux).                                                                                                                                     |
-| `Sources/PeerLink`         | Peer Lock protocol (experimental, off by default): frames, payloads, replay guard, pairing codes, lock policy. Platform independent.                                                                   |
-| `Tests/PeerLinkTests`      | Unit tests for `PeerLink`, including a vector generator and a randomized decoder test.                                                                                                                 |
-| `Tests/PeerLinkVectors`    | `vectors.json`: shared test vectors for the Mac app and the Windows agent.                                                                                                                             |
-| `Sources/MacBookLock`      | The macOS app: Bluetooth (CoreBluetooth), screen lock, update installer, SwiftUI menu bar UI.                                                                                                          |
-| `docs/peer-lock.md`        | Specification for Peer Lock: the Mac signals linked Windows PCs to lock (work in progress).                                                                                                            |
-| `Resources/Info.plist`     | App bundle settings, including the Bluetooth usage text.                                                                                                                                               |
-| `Resources/AppIcon`        | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                                                                                                         |
-| `scripts/make_icns.py`     | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                                                                                                             |
-| `scripts/build-app.sh`     | Builds `build/MacBook Lock.app`.                                                                                                                                                                       |
-| `.github/workflows`        | `build.yml` tests every push; `lint.yml` runs super-linter and SwiftLint; `osv-scanner-scheduled.yml` checks dependencies for known vulnerabilities daily; `release.yml` publishes releases from tags. |
-| `.swiftlint.yml`           | SwiftLint rules. Run locally with `swiftlint lint --strict`.                                                                                                                                           |
+| Path                         | Contents                                                                                                                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Sources/ProximityCore`      | The decision logic (smoothing, thresholds, timers), plus parts of Pushover and the update check that need no network. Platform independent.                                                            |
+| `Tests/ProximityCoreTests`   | Unit tests for `ProximityCore` (`swift test`, also runs on Linux).                                                                                                                                     |
+| `Sources/PeerLink`           | Peer Lock protocol (experimental, off by default): frames, payloads, replay guard, pairing codes, lock policy. Platform independent.                                                                   |
+| `Tests/PeerLinkTests`        | Unit tests for `PeerLink`, including a vector generator and a randomized decoder test.                                                                                                                 |
+| `Tests/PeerLinkVectors`      | `vectors.json`: shared test vectors for the Mac app and the Windows agent.                                                                                                                             |
+| `Sources/MacBookLock`        | The macOS app: Bluetooth (CoreBluetooth), screen lock, update installer, SwiftUI menu bar UI.                                                                                                          |
+| `docs/peer-lock.md`          | Specification for Peer Lock: the Mac signals linked Windows PCs to lock (work in progress).                                                                                                            |
+| `Resources/Info.plist`       | App bundle settings, including the Bluetooth usage text.                                                                                                                                               |
+| `Resources/AppIcon`          | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                                                                                                         |
+| `Resources/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.                                                                                                                          |
+| `scripts/make_icns.py`       | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                                                                                                             |
+| `scripts/build-app.sh`       | Builds `build/MacBook Lock.app`.                                                                                                                                                                       |
+| `.github/workflows`          | `build.yml` tests every push; `lint.yml` runs super-linter and SwiftLint; `osv-scanner-scheduled.yml` checks dependencies for known vulnerabilities daily; `release.yml` publishes releases from tags. |
+| `.swiftlint.yml`             | SwiftLint rules. Run locally with `swiftlint lint --strict`.                                                                                                                                           |
 
 ## License
 
