@@ -65,20 +65,28 @@ v2 changes from the first draft: the PC locks only when MacBook Lock locks the M
 ```
 
 - **Direction:** the agent listens; the Mac sends from one connected UDP socket and receives the agent's replies on it. The Mac never listens on a port.
-- **Addressing:** no mDNS service advertisement and no browsing. During pairing the user types the PC's name or IP address, shown in the agent's pairing window. The Mac stores what was typed and connects to it; for a bare computer name it appends `.local`, which Windows 10 and later answer through their built-in mDNS host name responder. The Mac also remembers the last address that sent a valid ACK and uses it when the name does not resolve.
+- **Addressing:** no mDNS service advertisement and no browsing. During pairing the user types the PC's name
+  or IP address, shown in the agent's pairing window. The Mac stores what was typed and connects to it; for a
+  bare computer name it appends `.local`, which Windows 10 and later answer through their built-in mDNS host
+  name responder. The Mac also remembers the last address that sent a valid ACK and uses it when the name does
+  not resolve.
 - **Replies:** the agent replies only to authenticated messages, and during its pairing window to the one pairing exchange it accepted (§9.4).
 
 ## 6. When the PC locks
 
 The Mac publishes a STATE with these flags:
 
-| Flag       | Set when                                                                                             | Cleared when                    |
-| ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `away`     | MacBook Lock's automatic lock fires (proximity or signal lost), see below                            | The device is near again        |
-| `sleeping` | `NSWorkspace.willSleepNotification`                                                                  | `didWakeNotification`           |
-| `disabled` | Automatic locking is off: not enabled, no device chosen, paused, emergency override, measuring signal | Automatic locking is back on    |
+| Flag       | Set when                                                                                              | Cleared when                 |
+| ---------- | ----------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `away`     | MacBook Lock's automatic lock fires (proximity or signal lost), see below                             | The device is near again     |
+| `sleeping` | `NSWorkspace.willSleepNotification`                                                                   | `didWakeNotification`        |
+| `disabled` | Automatic locking is off: not enabled, no device chosen, paused, emergency override, measuring signal | Automatic locking is back on |
 
-`away` is set exactly when `LockController` decides to lock the Mac and every guard passed (enabled, device chosen, not paused, no override, not measuring signal), **including** when the Mac's screen happens to be locked already: the user walked away, so the PC must lock. The Mac sends `away` **before** calling its own lock routine, so both lock at about the same time. Each new `away` starts a new episode (`episode` + 1).
+`away` is set exactly when `LockController` decides to lock the Mac and every guard passed (enabled, device
+chosen, not paused, no override, not measuring signal), **including** when the Mac's screen happens to be
+locked already: the user walked away, so the PC must lock. The Mac sends `away` **before** calling its own
+lock routine, so both lock at about the same time. Every automatic lock starts a new episode (`episode` + 1),
+even if the device was not seen near in between.
 
 The menu's **Lock Now** locks the Mac through MacBook Lock, so it also locks the PC: the Mac sends one burst with `reason: "lock_now"`.
 
@@ -86,13 +94,13 @@ The menu's **Lock Now** locks the Mac through MacBook Lock, so it also locks the
 
 ## 7. Behaviour while the Mac is locked or asleep
 
-| Mac condition                                    | Bluetooth scan   | Network    | Peer Lock behaviour                                                                                                                       |
-| ------------------------------------------------ | ---------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Screen locked                                    | Running          | Up         | Full function. Heartbeats continue.                                                                                                       |
-| Display asleep                                   | Running          | Up         | Full function.                                                                                                                            |
+| Mac condition                                    | Bluetooth scan   | Network    | Peer Lock behaviour                                                                                                                                          |
+| ------------------------------------------------ | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Screen locked                                    | Running          | Up         | Full function. Heartbeats continue.                                                                                                                          |
+| Display asleep                                   | Running          | Up         | Full function.                                                                                                                                               |
 | App Nap risk                                     | Throttled timers | Up         | Prevented: while Peer Lock is enabled and a PC is paired the app holds `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)`. |
-| System sleep (lid closed on battery, idle sleep) | Stopped          | Down       | Mac sends `sleeping` (best effort, one burst) on `willSleep`. The agent shows "Mac asleep" and does **not** lock.                         |
-| Wake                                             | Restarts         | Reconnects | Mac sends a burst on `didWake` and a heartbeat when the network path becomes satisfied.                                                   |
+| System sleep (lid closed on battery, idle sleep) | Stopped          | Down       | Mac sends `sleeping` (best effort, one burst) on `willSleep`. The agent shows "Mac asleep" and does **not** lock.                                            |
+| Wake                                             | Restarts         | Reconnects | Mac sends a burst on `didWake` and a heartbeat when the network path becomes satisfied.                                                                      |
 
 ## 8. Protocol
 
@@ -187,14 +195,14 @@ Unknown types, and known types outside the state that accepts them, are dropped 
 
 ### 8.5 Timing
 
-| Parameter          | Default                                                                                                   | Range    |
-| ------------------ | --------------------------------------------------------------------------------------------------------- | -------- |
-| Heartbeat interval | 5 s                                                                                                       | 2–30 s   |
-| State-change burst | 3 copies at 0, 250, 750 ms, each with its own `seq` (so the replay guard never counts a copy as a replay) | fixed    |
-| "Not responding"   | No ACK (Mac) or no valid message (agent) for max(3 × interval, 10 s). Display only.                       | fixed    |
-| Clock-skew window  | ±30 s                                                                                                     | 5–300 s  |
-| Pairing window     | 120 s for the whole exchange, including the time the user compares codes; one exchange                   | fixed    |
-| Pairing retransmit | Mac resends its current pairing message every 1 s until it gets the reply                                 | fixed    |
+| Parameter          | Default                                                                                                   | Range   |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------- |
+| Heartbeat interval | 5 s                                                                                                       | 2–30 s  |
+| State-change burst | 3 copies at 0, 250, 750 ms, each with its own `seq` (so the replay guard never counts a copy as a replay) | fixed   |
+| "Not responding"   | No ACK (Mac) or no valid message (agent) for max(3 × interval, 10 s). Display only.                       | fixed   |
+| Clock-skew window  | ±30 s                                                                                                     | 5–300 s |
+| Pairing window     | 120 s for the whole exchange, including the time the user compares codes; one exchange                    | fixed   |
+| Pairing retransmit | Mac resends its current pairing message every 1 s until it gets the reply                                 | fixed   |
 
 ### 8.6 Receiver validation order (STATE, PAIR_CONFIRM)
 
@@ -229,11 +237,11 @@ Draft v1 moved a random key from the Mac to the PC as a 104-character string. Th
 
 v2 uses an ephemeral ECDH key exchange authenticated by the user comparing a 6-digit code on both screens. This is the construction of Bluetooth Secure Simple Pairing (numeric comparison) and ZRTP. It needs only primitives built into both platforms, so neither side adds a dependency:
 
-| Primitive                     | Mac (CryptoKit)                                               | Windows (.NET 10)                                         |
-| ----------------------------- | ------------------------------------------------------------- | --------------------------------------------------------- |
-| ECDH P-256                    | `P256.KeyAgreement`                                           | `ECDiffieHellman` with `ECCurve.NamedCurves.nistP256`     |
-| Shared secret (x-coordinate)  | `sharedSecretFromKeyAgreement`                                | `DeriveRawSecretAgreement`                                |
-| SHA-256, HKDF-SHA256          | `SHA256`, `HKDF<SHA256>`                                      | `SHA256`, `HKDF`                                          |
+| Primitive                    | Mac (CryptoKit)                | Windows (.NET 10)                                     |
+| ---------------------------- | ------------------------------ | ----------------------------------------------------- |
+| ECDH P-256                   | `P256.KeyAgreement`            | `ECDiffieHellman` with `ECCurve.NamedCurves.nistP256` |
+| Shared secret (x-coordinate) | `sharedSecretFromKeyAgreement` | `DeriveRawSecretAgreement`                            |
+| SHA-256, HKDF-SHA256         | `SHA256`, `HKDF<SHA256>`       | `SHA256`, `HKDF`                                      |
 
 ### 9.2 Flow
 
@@ -259,13 +267,17 @@ offset  size  field
 38      ...   body
 ```
 
-| Message     | Body after `pairing_id`                                                | Total size |
-| ----------- | ---------------------------------------------------------------------- | ---------- |
-| PAIR_HELLO  | `commitment` (32) = SHA-256("MBL1 pair commit" ‖ `pk_mac` ‖ `n_mac`)   | 70 bytes   |
-| PAIR_KEY    | `pk_agent` (65) ‖ `n_agent` (16)                                       | 119 bytes  |
-| PAIR_REVEAL | `pk_mac` (65) ‖ `n_mac` (16)                                           | 119 bytes  |
+| Message     | Body after `pairing_id`                                              | Total size |
+| ----------- | -------------------------------------------------------------------- | ---------- |
+| PAIR_HELLO  | `commitment` (32) = SHA-256("MBL1 pair commit" ‖ `pk_mac` ‖ `n_mac`) | 70 bytes   |
+| PAIR_KEY    | `pk_agent` (65) ‖ `n_agent` (16)                                     | 119 bytes  |
+| PAIR_REVEAL | `pk_mac` (65) ‖ `n_mac` (16)                                         | 119 bytes  |
 
-- `pk_*` are ephemeral P-256 public keys in uncompressed X9.63 form (`0x04 ‖ X ‖ Y`, 65 bytes). They are created for one attempt and discarded afterwards. A receiver must reject a key that is not a valid point on the curve: first byte not `0x04`, a coordinate ≥ p, or y² ≠ x³ − 3x + b (mod p). CryptoKit's `x963Representation` initializer checks this; the agent checks it explicitly before `ImportParameters`. The invalid-point vectors cover each case.
+- `pk_*` are ephemeral P-256 public keys in uncompressed X9.63 form (`0x04 ‖ X ‖ Y`, 65 bytes). They are
+  created for one attempt and discarded afterwards. A receiver must reject a key that is not a valid point on
+  the curve: first byte not `0x04`, a coordinate ≥ p, or y² ≠ x³ − 3x + b (mod p). CryptoKit's
+  `x963Representation` initializer checks this; the agent checks it explicitly before `ImportParameters`. The
+  invalid-point vectors cover each case.
 - `n_*` are 16 random bytes from the CSPRNG.
 - String constants are ASCII without a terminator. `‖` is concatenation.
 - The exact size is part of the format: any other length is rejected.
@@ -292,7 +304,13 @@ The Mac can compute everything once it has PAIR_KEY; the agent once it has a val
 ### 9.5 Why this is secure
 
 - **Passive attacker:** sees only ephemeral public keys and nonces. The key depends on the ECDH secret.
-- **Active attacker (man in the middle):** must run one exchange with the Mac and another with the agent. The Mac commits to `pk_mac` and `n_mac` before it sees any key from the "agent", and reveals them only after; the agent sends `pk_agent` and `n_agent` only after it has the "Mac's" commitment. So the attacker has to fix its own values on both sides before it learns the honest side's values, and the two codes are independent uniform 6-digit numbers. Its chance of making them equal is 1 in 1 000 000 per attempt, and every attempt needs the user to open the pairing window and compare codes. A wrong guess shows two different codes, and the user aborts.
+- **Active attacker (man in the middle):** must run one exchange with the Mac and another with the agent. The
+  Mac commits to `pk_mac` and `n_mac` before it sees any key from the "agent", and reveals them only after;
+  the agent sends `pk_agent` and `n_agent` only after it has the "Mac's" commitment. So the attacker has to
+  fix its own values on both sides before it learns the honest side's values, and the two codes are
+  independent uniform 6-digit numbers. Its chance of making them equal is 1 in 1 000 000 per attempt, and
+  every attempt needs the user to open the pairing window and compare codes. A wrong guess shows two different
+  codes, and the user aborts.
 - **Identity binding:** both `sender_id`s and the `pairing_id` are in the transcript, so the key is bound to these two installs.
 - **Key confirmation:** PAIR_CONFIRM and its ACK prove both sides derived the same key before either stores it.
 - **Unauthenticated input:** before pairing completes, the agent parses only fixed-size pairing messages, and only during a window the local user opened. Outside it the pairing types are dropped like unknown types.
@@ -305,10 +323,10 @@ The Mac can compute everything once it has PAIR_KEY; the agent once it has a val
 
 ### 9.7 Key storage
 
-| Side    | Storage                                                                                                                                                                                      |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mac     | Login keychain, `kSecClassGenericPassword`, service `se.reuteras.MacBookLock.peer`, account = agent `sender_id`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not synced to iCloud) |
-| Windows | DPAPI `ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`, stored under `%LOCALAPPDATA%\MacBookLockAgent\peer.json`                                                               |
+| Side    | Storage                                                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mac     | Login keychain, `kSecClassGenericPassword`, service `io.github.reuteras.MacBookLock.peer`, account = agent `sender_id`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not synced to iCloud) |
+| Windows | DPAPI `ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`, stored under `%LOCALAPPDATA%\MacBookLockAgent\peer.json`                                                                     |
 
 ## 10. Agent lock policy
 
@@ -376,18 +394,18 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 ## 12. Windows agent (`MacBookLockAgent`)
 
-| Aspect     | Decision                                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime    | .NET 10 (LTS), self-contained single-file, x64 + arm64                                                                                                              |
-| UI         | `NotifyIcon` tray app (WinForms), status window, pairing window, toasts                                                                                       |
-| Start      | Per-user at logon via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (on by default, option in tray menu)                                               |
-| Privileges | Standard user. No admin needed except for the one-time firewall rule.                                                                                         |
-| Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                               |
-| Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                    |
-| Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                             |
-| Config     | `%LOCALAPPDATA%\MacBookLockAgent\config.json` (port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)                               |
-| Logging    | `%LOCALAPPDATA%\MacBookLockAgent\agent.log`, capped at 1 MB with one rollover                                                                                 |
-| Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                        |
+| Aspect     | Decision                                                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime    | .NET 10 (LTS), self-contained single-file, x64 + arm64                                                                                                         |
+| UI         | `NotifyIcon` tray app (WinForms), status window, pairing window, toasts                                                                                        |
+| Start      | Per-user at logon via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (on by default, option in tray menu)                                                |
+| Privileges | Standard user. No admin needed except for the one-time firewall rule.                                                                                          |
+| Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                                |
+| Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                      |
+| Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                              |
+| Config     | `%LOCALAPPDATA%\MacBookLockAgent\config.json` (port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)                                |
+| Logging    | `%LOCALAPPDATA%\MacBookLockAgent\agent.log`, capped at 1 MB with one rollover                                                                                  |
+| Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                         |
 | Multi-user | Each logged-on user runs their own agent. Fast user switching: only the active session's agent binds the port (others retry when their session becomes active) |
 
 ## 13. Security
@@ -400,18 +418,18 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 ### 13.2 Threats
 
-| Threat                                                         | Mitigation                                                                                       | Residual                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| LAN attacker sends forged STATE to lock the PC (annoyance/DoS) | AES-GCM authentication                                                                           | None without key                                                       |
-| Replay of captured messages                                    | `(session, seq)` guard + timestamp window (§8.7)                                                 | Bounded delay of ≤ skew window if attacker also blocks traffic         |
-| Attacker blocks traffic so the PC never locks                  | Mac shows **Not responding**; the PC's own idle lock still applies                               | No fail-closed lock (G2)                                               |
-| Man in the middle during pairing                               | Commitment + 6-digit comparison (§9.5)                                                           | 10⁻⁶ per attempt; users who confirm without comparing                  |
-| Attacker disrupts pairing (competing PAIR_HELLO)               | Attempt aborts with a warning; the user retries                                                  | Denial of pairing only                                                 |
-| Presence leak to LAN observers                                 | Payload encrypted; header shows only that a pair exists and the timing of heartbeats             | Traffic analysis: bursts reveal state changes                          |
-| Malformed packets against the parser                           | Size limit, fixed-size pairing messages, decrypt before parsing JSON, strict schema, fuzz tests | —                                                                      |
-| Key theft from disk                                            | Keychain (this device only) / DPAPI CurrentUser                                                  | An attacker with the user's session can read it; they have the session |
+| Threat                                                         | Mitigation                                                                                        | Residual                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| LAN attacker sends forged STATE to lock the PC (annoyance/DoS) | AES-GCM authentication                                                                            | None without key                                                       |
+| Replay of captured messages                                    | `(session, seq)` guard + timestamp window (§8.7)                                                  | Bounded delay of ≤ skew window if attacker also blocks traffic         |
+| Attacker blocks traffic so the PC never locks                  | Mac shows **Not responding**; the PC's own idle lock still applies                                | No fail-closed lock (G2)                                               |
+| Man in the middle during pairing                               | Commitment + 6-digit comparison (§9.5)                                                            | 10⁻⁶ per attempt; users who confirm without comparing                  |
+| Attacker disrupts pairing (competing PAIR_HELLO)               | Attempt aborts with a warning; the user retries                                                   | Denial of pairing only                                                 |
+| Presence leak to LAN observers                                 | Payload encrypted; header shows only that a pair exists and the timing of heartbeats              | Traffic analysis: bursts reveal state changes                          |
+| Malformed packets against the parser                           | Size limit, fixed-size pairing messages, decrypt before parsing JSON, strict schema, fuzz tests   | —                                                                      |
+| Key theft from disk                                            | Keychain (this device only) / DPAPI CurrentUser                                                   | An attacker with the user's session can read it; they have the session |
 | Name resolution spoofed so the Mac sends to the wrong host     | Identity is the key: a fake agent cannot produce a valid ACK, so the Mac shows **Not responding** | The fake host receives encrypted heartbeats it cannot read             |
-| Clock skew causes false rejects                                | NTP assumed; skew window configurable; agent shows a "clock skew" counter                        | —                                                                      |
+| Clock skew causes false rejects                                | NTP assumed; skew window configurable; agent shows a "clock skew" counter                         | —                                                                      |
 
 ### 13.3 Hardening checklist
 
@@ -424,30 +442,32 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 ## 14. Interoperability testing
 
 - `Tests/PeerLinkVectors/vectors.json`:
-  - `frames`: fixed key, nonce, header and payload → expected frame bytes, plus must-reject frames (bad tag, bad magic, stale ts, replayed seq, truncated). Delivered in order to one receiver; `expect` is `accept` or the §8.6 failure class (`size`, `magic`, `version`, `unknown_type`, `unknown_sender`, `auth`, `schema`, `clock_skew`, `replay`).
-  - `pairing`: fixed ephemeral private keys, nonces, ids → expected PAIR_HELLO, PAIR_KEY, PAIR_REVEAL bytes, transcript hash, key and code, plus invalid messages the parser must reject (wrong size, bad magic, off-curve point, bad commitment).
+  - `frames`: fixed key, nonce, header and payload → expected frame bytes, plus must-reject frames (bad tag, bad magic, stale ts, replayed seq, truncated).
+    Delivered in file order, each to the receiver its `receiver` field names (`state`: paired; `pair_confirm`: pairing in progress); `expect` is `accept` or the §8.6 failure class (`size`, `magic`, `version`, `unknown_type`, `unknown_sender`, `auth`, `schema`, `clock_skew`, `replay`).
+  - `handshake`: fixed ephemeral private keys, nonces and IDs → expected PAIR_HELLO, PAIR_KEY, PAIR_REVEAL bytes, transcript hash, shared secret, key and code.
+  - `handshake_rejects`: message sequences one side must refuse, with the rejection: wrong size, bad magic or version, wrong type, wrong `pairing_id` or sender, invalid points (off the curve, coordinate ≥ p, wrong prefix, all zeros), bad commitment, and conflicting repeats.
 - Generated by `Tests/PeerLinkTests/VectorGenerator.swift` (`PEERLINK_WRITE_VECTORS=1 swift test --filter VectorTests`).
 - `PeerLink` tests and the C# agent's tests both consume the same file in CI.
 
 ## 15. Manual test matrix
 
-| #   | Scenario                                         | Expected                                                     |
-| --- | ------------------------------------------------ | ------------------------------------------------------------ |
-| 1   | Walk away with watch, Mac unlocked               | Mac and PC lock within ≈ delay + 3 s                         |
-| 2   | Same, Mac screen already locked by the user      | PC locks                                                     |
-| 3   | ⌃⌘Q on Mac                                       | PC does **not** lock                                         |
-| 4   | Close lid                                        | PC does not lock; agent shows "Mac asleep"                   |
-| 5   | Unlock PC while watch still away                 | PC stays unlocked (episode consumed)                         |
-| 6   | Watch returns, then leaves again                 | PC locks again (new episode)                                 |
-| 7   | Emergency override folder created, walk away     | Neither locks                                                |
-| 8   | Lock Now from the Mac menu                       | Mac and PC lock                                              |
-| 9   | Agent restarted mid-episode                      | No spurious lock                                             |
-| 10  | Wi-Fi off on Mac                                 | Mac: **Not responding**; PC does not lock                    |
-| 11  | Pairing, user clicks **Codes differ**            | Both abort; old pairing (if any) still works                 |
-| 12  | Pairing with a second PAIR_HELLO from elsewhere  | Agent aborts with the warning                                |
-| 13  | Clock skew 2 min                                 | Agent rejects, shows skew counter                            |
-| 14  | Group policy disables lock                       | Agent warns at startup; ACK `locked: false`; Mac warns       |
-| 15  | Fast user switching on PC                        | Only active session's agent responds                         |
+| #   | Scenario                                        | Expected                                               |
+| --- | ----------------------------------------------- | ------------------------------------------------------ |
+| 1   | Walk away with watch, Mac unlocked              | Mac and PC lock within ≈ delay + 3 s                   |
+| 2   | Same, Mac screen already locked by the user     | PC locks                                               |
+| 3   | ⌃⌘Q on Mac                                      | PC does **not** lock                                   |
+| 4   | Close lid                                       | PC does not lock; agent shows "Mac asleep"             |
+| 5   | Unlock PC while watch still away                | PC stays unlocked (episode consumed)                   |
+| 6   | Watch returns, then leaves again                | PC locks again (new episode)                           |
+| 7   | Emergency override folder created, walk away    | Neither locks                                          |
+| 8   | Lock Now from the Mac menu                      | Mac and PC lock                                        |
+| 9   | Agent restarted mid-episode                     | No spurious lock                                       |
+| 10  | Wi-Fi off on Mac                                | Mac: **Not responding**; PC does not lock              |
+| 11  | Pairing, user clicks **Codes differ**           | Both abort; old pairing (if any) still works           |
+| 12  | Pairing with a second PAIR_HELLO from elsewhere | Agent aborts with the warning                          |
+| 13  | Clock skew 2 min                                | Agent rejects, shows skew counter                      |
+| 14  | Group policy disables lock                      | Agent warns at startup; ACK `locked: false`; Mac warns |
+| 15  | Fast user switching on PC                       | Only active session's agent responds                   |
 
 ## 16. Acceptance criteria
 

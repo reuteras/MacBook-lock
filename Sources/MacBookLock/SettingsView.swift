@@ -92,6 +92,10 @@ struct SettingsView: View {
                     .textSelection(.enabled)
             }
 
+            Section("Windows PC") {
+                PeerLockSettings()
+            }
+
             Section("Pushover: iPhone and Apple Watch") {
                 PushoverSettings()
             }

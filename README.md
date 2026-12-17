@@ -231,6 +231,54 @@ use the Pushover keys in the keychain: choose **Always Allow**. **Open at login*
 If you build from source, `git pull`, run `scripts/build-app.sh` and copy the app to
 Applications as in [Build from source](#build-from-source), after quitting the running app.
 
+## Lock a Windows PC too (Peer Lock, experimental)
+
+MacBook Lock can tell one Windows PC on the same local network to lock whenever it locks the
+Mac. The PC needs the small MacBook Lock Agent tray app. The agent uses only what this app
+sends it: it has no Bluetooth code and never talks to your phone or watch.
+
+When the PC locks:
+
+- When MacBook Lock locks the Mac because you walked away, also if the Mac's screen was already
+  locked.
+- When you choose **Lock Now** in the menu.
+
+When it does **not** lock: when you lock the Mac yourself (Control-Command-Q, hot corner),
+when the Mac sleeps, when automatic locking is paused, off or overridden, and when the PC stops
+hearing from the Mac. The PC's own idle lock still works as usual.
+
+Set it up:
+
+1. On the PC, install and start MacBook Lock Agent, and allow its firewall rule (Private
+   networks only) when it asks.
+2. On the Mac, open **Settings › Windows PC** and turn on **Lock my Windows PC when MacBook
+   Lock locks this Mac**. The first time, macOS asks to let MacBook Lock find devices on the
+   local network: allow it.
+3. On the PC, choose **Pair with Mac…** in the agent's tray menu. It shows the PC's name and
+   address and waits for 2 minutes.
+4. On the Mac, click **Pair with a Windows PC…**, type that name or address, and click
+   **Pair**.
+5. Both screens show a 6-digit code. Click **Codes match** on both only if the codes are the
+   same. If they differ, click **Codes differ**: another device may be trying to get in
+   between.
+6. Click **Send test**: the PC shows a message and does not lock.
+
+How it works and why it is safe:
+
+- Peer Lock is off until you turn it on. Until then the app opens no network connection for it.
+- Messages go over UDP port 47820 on the local network only, encrypted and authenticated
+  (AES-256-GCM) with a key only the Mac and the PC have. Messages can only make the PC lock,
+  never unlock it. The Mac never listens on a network port; the agent listens only once it is
+  paired or while its pairing window is open.
+- Pairing creates the key with a key exchange (ECDH P-256). Comparing the codes proves that no
+  other device sits in between: someone on your network who tries gets a 1 in a million chance
+  per attempt, and only while you are pairing.
+- The key is stored in the login keychain on this Mac only (not in iCloud Keychain).
+- The menu shows the PC's state: Connected, Not responding, or "The PC did not lock" if the PC
+  reports that locking failed. You also get a notification when it did not lock.
+
+The full design and the security analysis are in [docs/peer-lock.md](docs/peer-lock.md).
+
 ## Emergency override (iCloud Drive)
 
 In case a bug makes the app lock the Mac when it should not, there is an off switch you can
@@ -292,12 +340,12 @@ secrets; the list is at the top of `.github/workflows/release.yml`.
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Sources/ProximityCore`      | The decision logic (smoothing, thresholds, timers), plus parts of Pushover and the update check that need no network. Platform independent.                                                            |
 | `Tests/ProximityCoreTests`   | Unit tests for `ProximityCore` (`swift test`, also runs on Linux).                                                                                                                                     |
-| `Sources/PeerLink`           | Peer Lock protocol (experimental, off by default): frames, payloads, replay guard, pairing codes, lock policy. Platform independent.                                                                   |
+| `Sources/PeerLink`           | Peer Lock protocol (experimental, off by default): frames, payloads, replay guard, pairing key exchange, lock policy. Platform independent.                                                            |
 | `Tests/PeerLinkTests`        | Unit tests for `PeerLink`, including a vector generator and a randomized decoder test.                                                                                                                 |
 | `Tests/PeerLinkVectors`      | `vectors.json`: shared test vectors for the Mac app and the Windows agent.                                                                                                                             |
 | `Sources/MacBookLock`        | The macOS app: Bluetooth (CoreBluetooth), screen lock, update installer, SwiftUI menu bar UI.                                                                                                          |
-| `docs/peer-lock.md`          | Specification for Peer Lock: the Mac signals linked Windows PCs to lock (work in progress).                                                                                                            |
-| `Resources/Info.plist`       | App bundle settings, including the Bluetooth usage text.                                                                                                                                               |
+| `docs/peer-lock.md`          | Specification for Peer Lock: the Mac tells one paired Windows PC to lock when the app locks the Mac.                                                                                                   |
+| `Resources/Info.plist`       | App bundle settings, including the Bluetooth and local network usage texts.                                                                                                                            |
 | `Resources/AppIcon`          | App icon: `AppIcon.svg` is the source, `AppIcon.icns` is what the bundle uses.                                                                                                                         |
 | `Resources/social-preview.*` | GitHub social preview image; upload the PNG in **Settings → Social preview**.                                                                                                                          |
 | `scripts/make_icns.py`       | Rebuilds `AppIcon.icns` from PNG renders of the SVG (instructions inside).                                                                                                                             |

@@ -33,6 +33,7 @@ final class LockController {
     @ObservationIgnored let settings: AppSettings
     @ObservationIgnored let bluetooth: BluetoothMonitor
     @ObservationIgnored let pushover: PushoverService
+    @ObservationIgnored let peer: PeerLinkService
     /// "Peter's MacBook Pro", to tell Macs apart in Pushover.
     @ObservationIgnored private let macName = Host.current().localizedName ?? "MacBook"
 
@@ -53,10 +54,11 @@ final class LockController {
     /// Seconds after a lock before checking that the screen really is locked.
     private static let lockCheckDelay: Duration = .seconds(3)
 
-    init(settings: AppSettings, bluetooth: BluetoothMonitor, pushover: PushoverService) {
+    init(settings: AppSettings, bluetooth: BluetoothMonitor, pushover: PushoverService, peer: PeerLinkService) {
         self.settings = settings
         self.bluetooth = bluetooth
         self.pushover = pushover
+        self.peer = peer
         self.policy = ProximityPolicy(configuration: settings.proximityConfiguration)
 
         let info = Bundle.main.infoDictionary
@@ -109,6 +111,8 @@ final class LockController {
     /// Manual lock from the menu. Not subject to the override: you asked for it.
     func lockNow() {
         AppLog.event("Lock requested from the menu")
+        // MacBook Lock is locking the Mac, so the paired PC locks too (spec §6).
+        peer.lockNow()
         ScreenLocker.lock()
     }
 
@@ -149,6 +153,13 @@ final class LockController {
             AppLog.info(settings.isEnabled ? "Enabled" : "Disabled")
         }
         publish()
+        peer.refresh()
+        updatePeerGuarding()
+    }
+
+    /// Tells the paired PC whether automatic locking is on (informational there).
+    private func updatePeerGuarding() {
+        peer.setGuarding(isActive && !isMeasuringSignal)
     }
 
     private func tick() {
@@ -159,6 +170,7 @@ final class LockController {
         ticks += 1
         if ticks % 5 == 0 { refreshOverride() }
         apply(policy.tick(at: Date()))
+        updatePeerGuarding()
     }
 
     private func refreshOverride() {
@@ -180,9 +192,7 @@ final class LockController {
     private func apply(_ decision: ProximityDecision) {
         let previous = status
         publish()
-        if previous.kind != status.kind {
-            AppLog.info("Device \(status.text.lowercased())")
-        }
+        if previous.kind != status.kind { statusKindChanged() }
         guard case .lock(let reason) = decision else { return }
 
         // Always look at the override right before locking, not only at the last poll.
@@ -208,6 +218,9 @@ final class LockController {
         guard !isMeasuringSignal else { return AppLog.info("Lock skipped (\(reason.text)): measuring signal") }
         guard !isPaused else { return AppLog.info("Lock skipped (\(reason.text)): paused") }
         guard settings.deviceID != nil else { return }
+        // Every guard passed: MacBook Lock is locking the Mac, so tell the PC first, also when the
+        // screen happens to be locked already: the user walked away (spec §6).
+        peer.macWillLock()
         // Ask the window server, not our own bookkeeping: a lock that silently failed must not
         // block the next one, and other apps can post fake screenIsLocked notifications.
         guard !ScreenLocker.isLocked else {
@@ -231,6 +244,12 @@ final class LockController {
                 body: "Locked at \(event.date.formatted(date: .omitted, time: .shortened)): \(reason.text)."
             )
         }
+    }
+
+    private func statusKindChanged() {
+        AppLog.info("Device \(status.text.lowercased())")
+        // The user is back: the PC's lock episode is over.
+        if case .near = status { peer.deviceNear() }
     }
 
     private func publish() {
@@ -271,7 +290,15 @@ extension LockController {
     /// Quit from the menu. Sends the Pushover alert first, waiting at most a few seconds.
     func quit() {
         AppLog.event("Quit from the menu")
-        guard settings.pushoverEnabled else { return NSApp.terminate(nil) }
+        peer.sayGoodbye()
+        guard settings.pushoverEnabled else {
+            // Let the goodbye datagram leave first.
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                NSApp.terminate(nil)
+            }
+            return
+        }
         let message = protectionOffMessage("MacBook Lock was quit")
         let pushover = pushover
         Task {

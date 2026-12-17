@@ -9,12 +9,15 @@ struct MacBookLockApp: App {
     @State private var measure: MeasureModel
     @State private var pushover: PushoverService
     @State private var updates: UpdateService
+    @State private var peer: PeerLinkService
 
     init() {
         let settings = AppSettings()
         let bluetooth = BluetoothMonitor()
         let pushover = PushoverService()
-        let controller = LockController(settings: settings, bluetooth: bluetooth, pushover: pushover)
+        let peer = PeerLinkService(settings: settings)
+        let controller = LockController(settings: settings, bluetooth: bluetooth, pushover: pushover, peer: peer)
+        _peer = State(initialValue: peer)
         _pushover = State(initialValue: pushover)
         _updates = State(initialValue: UpdateService(settings: settings))
         _settings = State(initialValue: settings)
@@ -31,6 +34,7 @@ struct MacBookLockApp: App {
                 .environment(controller)
                 .environment(updates)
                 .environment(pushover)
+                .environment(peer)
         } label: {
             Image(systemName: menuBarSymbol)
         }
@@ -44,6 +48,7 @@ struct MacBookLockApp: App {
                 .environment(controller)
                 .environment(pushover)
                 .environment(updates)
+                .environment(peer)
         }
 
         Window("Measure Signal", id: "measure") {
