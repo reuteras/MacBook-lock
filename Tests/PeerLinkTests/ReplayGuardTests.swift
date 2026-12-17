@@ -66,10 +66,9 @@ final class ReplayGuardTests: XCTestCase {
         XCTAssertEqual(offer(&guardState, sessionA, seq: 1, at: .max, now: -1), .clockSkew)
     }
 
-    func testTimeoutFloor() {
-        XCTAssertEqual(PeerTiming.minimumTimeoutMs(intervalMs: 2_000), 10_000)
-        XCTAssertEqual(PeerTiming.minimumTimeoutMs(intervalMs: 5_000), 15_000)
-        XCTAssertEqual(PeerTiming.effectiveTimeoutMs(configured: 5_000, intervalMs: 30_000), 90_000)
-        XCTAssertEqual(PeerTiming.effectiveTimeoutMs(configured: 9_000_000, intervalMs: 5_000), 600_000)
+    func testNotRespondingThreshold() {
+        XCTAssertEqual(PeerTiming.notRespondingMs(intervalMs: 2_000), 10_000)
+        XCTAssertEqual(PeerTiming.notRespondingMs(intervalMs: 5_000), 15_000)
+        XCTAssertEqual(PeerTiming.notRespondingMs(intervalMs: 30_000), 90_000)
     }
 }

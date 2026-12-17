@@ -9,6 +9,7 @@ struct MenuContentView: View {
     @Environment(LockController.self) private var controller
     @Environment(UpdateService.self) private var updates
     @Environment(PushoverService.self) private var pushover
+    @Environment(PeerLinkService.self) private var peer
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -44,6 +45,13 @@ struct MenuContentView: View {
                         Text("\(last.date.formatted(date: .omitted, time: .shortened)), \(last.reason.text)")
                             .multilineTextAlignment(.trailing)
                     }
+                }
+            }
+
+            if settings.peerLockEnabled, peer.isPaired {
+                LabeledContent("Windows PC") {
+                    Text(peer.status.text)
+                        .foregroundStyle(peer.status.isProblem ? Color.orange : Color.primary)
                 }
             }
 

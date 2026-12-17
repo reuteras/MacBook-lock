@@ -8,15 +8,14 @@ import Foundation
 /// so receiving more than one copy is harmless.
 public struct PeerStateMachine: Sendable {
     public enum Event: Equatable, Sendable {
-        /// The detector's decision: `true` as soon as it decides to lock (before the Mac locks).
-        case detector(away: Bool)
-        /// `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`.
-        case screen(locked: Bool)
+        /// `true` when MacBook Lock's automatic lock fires, before the Mac locks; `false` when
+        /// the device is near again (spec §6).
+        case away(Bool)
         /// `NSWorkspace.willSleepNotification`.
         case willSleep
         /// `NSWorkspace.didWakeNotification`.
         case didWake
-        /// Emergency override present, or detection paused by the user.
+        /// Automatic locking is off: not enabled, no device, paused, override, measuring.
         case disabled(Bool)
     }
 
@@ -40,13 +39,11 @@ public struct PeerStateMachine: Sendable {
     public mutating func handle(_ event: Event) -> PeerReason? {
         let before = flags
         switch event {
-        case .detector(let away):
+        case .away(let away):
             if away && !flags.away {
                 episode &+= 1
             }
             flags.away = away
-        case .screen(let locked):
-            flags.macLocked = locked
         case .willSleep:
             flags.sleeping = true
             // Always send: heartbeats are about to stop.

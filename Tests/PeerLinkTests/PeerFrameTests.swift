@@ -74,8 +74,7 @@ final class PeerFrameTests: XCTestCase {
     /// A cheap stand-in for the fuzz target (spec §13.3): random and mutated datagrams must be
     /// rejected without crashing, and never accepted.
     func testRandomInputIsRejected() throws {
-        var receiver = PeerReceiver()
-        receiver.pair(senderID: sender, key: key)
+        var receiver = PeerReceiver(senderID: sender, key: key)
         var machine = PeerStateMachine()
         let now: Int64 = 1_765_894_125_000
         let valid = [UInt8](try PeerFrame.seal(

@@ -6,19 +6,18 @@ public enum PeerTiming {
     public static let heartbeatIntervalRangeMs = 2_000...30_000
     /// Offsets of the copies sent on every state change.
     public static let burstOffsetsMs: [Int] = [0, 250, 750]
-    public static let defaultTimeoutMs: Int64 = 30_000
-    public static let maxTimeoutMs: Int64 = 600_000
     public static let defaultSkewWindowMs: Int64 = 30_000
     public static let skewWindowRangeMs: ClosedRange<Int64> = 5_000...300_000
 
-    /// The smallest heartbeat timeout allowed for a sender interval: max(3 × interval, 10 s).
-    public static func minimumTimeoutMs(intervalMs: Int) -> Int64 {
-        max(3 * Int64(intervalMs), 10_000)
-    }
+    /// Pairing window on the agent, and how long the Mac keeps trying to pair.
+    public static let pairingWindowMs: Int64 = 120_000
+    /// How often the Mac resends its current pairing message.
+    public static let pairingRetransmitMs = 1_000
 
-    /// `configured` raised to the floor for `intervalMs` and capped at the maximum.
-    public static func effectiveTimeoutMs(configured: Int64, intervalMs: Int) -> Int64 {
-        min(max(configured, minimumTimeoutMs(intervalMs: intervalMs)), maxTimeoutMs)
+    /// Silence after which either side shows the other as not responding: max(3 × interval,
+    /// 10 s). Display only: silence never locks (spec §8.5).
+    public static func notRespondingMs(intervalMs: Int) -> Int64 {
+        max(3 * Int64(intervalMs), 10_000)
     }
 }
 

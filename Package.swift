@@ -25,7 +25,7 @@ var products: [Product] = [
 ]
 
 #if os(macOS)
-targets.append(.executableTarget(name: "MacBookLock", dependencies: ["ProximityCore"]))
+targets.append(.executableTarget(name: "MacBookLock", dependencies: ["ProximityCore", "PeerLink"]))
 products.append(.executable(name: "MacBookLock", targets: ["MacBookLock"]))
 #endif
 

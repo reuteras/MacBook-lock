@@ -32,10 +32,17 @@ final class VectorTests: XCTestCase {
 
     func testFramesThroughReceiver() throws {
         let file = try Self.loadVectors()
-        var receiver = PeerReceiver(skewWindowMs: file.skewWindowMs)
         let sender = try XCTUnwrap(UUID(uuidString: file.senderId))
-        receiver.pair(senderID: sender, key: SymmetricKey(data: hex(file.keyHex)))
+        let key = SymmetricKey(data: hex(file.keyHex))
+        var receivers = [
+            "state": PeerReceiver(accepts: .state, senderID: sender, key: key, skewWindowMs: file.skewWindowMs),
+            "pair_confirm": PeerReceiver(
+                accepts: .pairConfirm, senderID: sender, key: key, skewWindowMs: file.skewWindowMs
+            )
+        ]
         for vector in file.frames where vector.direction == "to_agent" {
+            let name = try XCTUnwrap(vector.receiver, vector.name)
+            var receiver = try XCTUnwrap(receivers[name], vector.name)
             let result: String
             do {
                 _ = try receiver.receive(Data(hex(vector.frameHex)), nowMs: file.nowMs)
@@ -43,6 +50,7 @@ final class VectorTests: XCTestCase {
             } catch {
                 result = error.rawValue
             }
+            receivers[name] = receiver
             XCTAssertEqual(result, vector.expect, vector.name)
         }
     }
@@ -80,15 +88,61 @@ final class VectorTests: XCTestCase {
         }
     }
 
-    func testPairingVectors() throws {
+    /// Both roles, built only from the recorded inputs, produce the recorded bytes, key and code.
+    func testHandshakeVector() throws {
+        let vector = try Self.loadVectors().handshake
+        var mac = PairingInitiator(
+            senderID: try XCTUnwrap(UUID(uuidString: vector.macSenderId)),
+            privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: hex(vector.macPrivateKeyHex)),
+            nonce: hex(vector.macNonceHex),
+            pairingID: hex(vector.pairingIdHex)
+        )
+        var agent = PairingResponder(
+            senderID: try XCTUnwrap(UUID(uuidString: vector.agentSenderId)),
+            privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: hex(vector.agentPrivateKeyHex)),
+            nonce: hex(vector.agentNonceHex)
+        )
+        XCTAssertEqual(mac.hello.hexString, vector.helloHex)
+        XCTAssertEqual(Array(mac.hello.suffix(32)).hexString, vector.commitmentHex)
+        let keyMessage = try agent.receiveHello(Data(hex(vector.helloHex)))
+        XCTAssertEqual(keyMessage.hexString, vector.pairKeyHex)
+        let macResult = try mac.receiveKey(keyMessage)
+        XCTAssertEqual(mac.reveal?.hexString, vector.revealHex)
+        let agentResult = try agent.receiveReveal(Data(hex(vector.revealHex)))
+        for result in [macResult, agentResult] {
+            XCTAssertEqual(result.code, vector.code)
+            XCTAssertEqual(result.transcriptHash.hexString, vector.transcriptHashHex)
+            XCTAssertEqual(result.key.withUnsafeBytes { Array($0) }.hexString, vector.pairingKeyHex)
+        }
+        XCTAssertEqual(macResult.peerID.uuidString, vector.agentSenderId)
+        XCTAssertEqual(agentResult.peerID.uuidString, vector.macSenderId)
+    }
+
+    func testHandshakeRejects() throws {
         let file = try Self.loadVectors()
-        for vector in file.pairing {
-            let code = PairingCode(
-                senderID: try XCTUnwrap(UUID(uuidString: vector.senderId)),
-                key: hex(vector.keyHex)
-            )
-            XCTAssertEqual(code.string, vector.code)
-            XCTAssertEqual(try PairingCode(parsing: vector.code), code)
+        XCTAssertGreaterThan(file.handshakeRejects.count, 20)
+        for vector in file.handshakeRejects {
+            var mac = try HandshakeVectors.initiator()
+            var agent = try HandshakeVectors.responder()
+            var result = "accept"
+            for (index, messageHex) in vector.messagesHex.enumerated() {
+                let message = Data(hex(messageHex))
+                do {
+                    if vector.recipient == "mac" {
+                        _ = try mac.receiveKey(message)
+                    } else if message.count >= 6, message[5] == PairingMessageType.reveal.rawValue {
+                        _ = try agent.receiveReveal(message)
+                    } else {
+                        _ = try agent.receiveHello(message)
+                    }
+                    result = "accept"
+                } catch {
+                    result = error.rawValue
+                    XCTAssertEqual(index, vector.messagesHex.count - 1, "\(vector.name): earlier message refused")
+                    break
+                }
+            }
+            XCTAssertEqual(result, vector.expect, vector.name)
         }
     }
 
@@ -119,13 +173,16 @@ struct VectorFile: Codable {
     var nowMs: Int64
     var skewWindowMs: Int64
     var frames: [FrameVector]
-    var pairing: [PairingVector]
+    var handshake: HandshakeVector
+    var handshakeRejects: [HandshakeRejectVector]
 }
 
 struct FrameVector: Codable {
     var name: String
     /// `to_agent`: deliver to one receiver in file order. `to_mac`: an ACK.
     var direction: String
+    /// For `to_agent`: `state` or `pair_confirm`, the receiver to deliver to.
+    var receiver: String?
     var frameHex: String
     /// `accept` or a ``PeerRejection`` raw value.
     var expect: String
@@ -134,10 +191,4 @@ struct FrameVector: Codable {
     var senderId: String?
     var nonceHex: String?
     var payload: String?
-}
-
-struct PairingVector: Codable {
-    var senderId: String
-    var keyHex: String
-    var code: String
 }
