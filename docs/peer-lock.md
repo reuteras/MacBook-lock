@@ -170,7 +170,7 @@ ACK (agent → Mac), sent in reply to every accepted message (rate-limited to 1/
 }
 ```
 
-ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce. `last_lock_reason` is `away` or `lock_now`.
+ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce. `last_lock_reason` is `away`, `lock_now`, or `null` before the agent has locked.
 
 ### 8.4 Message types
 
@@ -191,9 +191,9 @@ Unknown types, and known types outside the state that accepts them, are dropped 
 | ------------------ | --------------------------------------------------------------------------------------------------------- | -------- |
 | Heartbeat interval | 5 s                                                                                                       | 2–30 s   |
 | State-change burst | 3 copies at 0, 250, 750 ms, each with its own `seq` (so the replay guard never counts a copy as a replay) | fixed    |
-| "Not responding"   | Mac: no ACK for 3 × interval. Agent: no valid message for max(3 × interval, 10 s). Display only.          | fixed    |
+| "Not responding"   | No ACK (Mac) or no valid message (agent) for max(3 × interval, 10 s). Display only.                       | fixed    |
 | Clock-skew window  | ±30 s                                                                                                     | 5–300 s  |
-| Pairing window     | 120 s, one exchange                                                                                       | fixed    |
+| Pairing window     | 120 s for the whole exchange, including the time the user compares codes; one exchange                   | fixed    |
 | Pairing retransmit | Mac resends its current pairing message every 1 s until it gets the reply                                 | fixed    |
 
 ### 8.6 Receiver validation order (STATE, PAIR_CONFIRM)
@@ -201,7 +201,7 @@ Unknown types, and known types outside the state that accepts them, are dropped 
 The agent processes an encrypted datagram in this order and stops at the first failure. No failure produces a reply.
 
 1. Size within bounds; magic and version match.
-2. `sender_id` matches the paired Mac → select key.
+2. `sender_id` matches the Mac → select the key **by `msg_type`**, never by trying several: STATE opens only with the stored pairing key, PAIR_CONFIRM only with the pending key of the pairing in progress (outside a pairing it is an unknown type). The Mac's `sender_id` is the same across re-pairing, so this is what keeps the two apart.
 3. AES-GCM open succeeds (tag valid, AAD = header).
 4. JSON parses, schema valid, `v` supported. `session` is 16 lowercase hex digits, `seq` ≥ 1, `interval_ms` in range. A PAIR_CONFIRM frame must carry `reason: "pair_confirm"` and a `peer_name`; a STATE frame must not. An agent treats an ACK-type frame as an unknown type.
 5. `|now − ts| ≤ skew window`.
@@ -216,6 +216,7 @@ Each failure class has its own counter, visible in the agent's status window and
 - Same session: accept only `seq > last_seq`.
 - New session ID: accept only if `ts` is within the skew window **and** `ts ≥ session_first_ts` of the current session. This stops an old session from being replayed to roll back state.
 - State is in memory only. After an agent restart, the first fresh message (by `ts`) establishes the session.
+- Pairing: PAIR_CONFIRM goes through a fresh guard for the pending peer. When the pairing completes, that guard becomes the new peer's guard (the next STATE needs a higher `seq` in the same session, or a newer session).
 - Residual risk: a message the attacker captures _and suppresses_ can be delivered late, within the skew window. That can delay a lock by at most the skew window, and only while the attacker blocks the newer messages.
 
 The Mac applies the same rule to ACKs, keyed on the agent's `sender_id`, except that ACKs carry no session: it accepts an ACK only if it opens under the key, its `ts` is within the skew window and `(ack_session, ack_seq)` names a message it sent.
@@ -228,7 +229,7 @@ Draft v1 moved a random key from the Mac to the PC as a 104-character string. Th
 
 v2 uses an ephemeral ECDH key exchange authenticated by the user comparing a 6-digit code on both screens. This is the construction of Bluetooth Secure Simple Pairing (numeric comparison) and ZRTP. It needs only primitives built into both platforms, so neither side adds a dependency:
 
-| Primitive                     | Mac (CryptoKit)                                               | Windows (.NET 8)                                          |
+| Primitive                     | Mac (CryptoKit)                                               | Windows (.NET 10)                                         |
 | ----------------------------- | ------------------------------------------------------------- | --------------------------------------------------------- |
 | ECDH P-256                    | `P256.KeyAgreement`                                           | `ECDiffieHellman` with `ECCurve.NamedCurves.nistP256`     |
 | Shared secret (x-coordinate)  | `sharedSecretFromKeyAgreement`                                | `DeriveRawSecretAgreement`                                |
@@ -264,7 +265,7 @@ offset  size  field
 | PAIR_KEY    | `pk_agent` (65) ‖ `n_agent` (16)                                       | 119 bytes  |
 | PAIR_REVEAL | `pk_mac` (65) ‖ `n_mac` (16)                                           | 119 bytes  |
 
-- `pk_*` are ephemeral P-256 public keys in uncompressed X9.63 form (`0x04 ‖ X ‖ Y`, 65 bytes). They are created for one attempt and discarded afterwards. A receiver must reject a key that is not a valid point on the curve (both CryptoKit's `x963Representation` initializer and .NET's `ImportParameters` check this; the agent's tests must prove it with the invalid-point vectors).
+- `pk_*` are ephemeral P-256 public keys in uncompressed X9.63 form (`0x04 ‖ X ‖ Y`, 65 bytes). They are created for one attempt and discarded afterwards. A receiver must reject a key that is not a valid point on the curve: first byte not `0x04`, a coordinate ≥ p, or y² ≠ x³ − 3x + b (mod p). CryptoKit's `x963Representation` initializer checks this; the agent checks it explicitly before `ImportParameters`. The invalid-point vectors cover each case.
 - `n_*` are 16 random bytes from the CSPRNG.
 - String constants are ASCII without a terminator. `‖` is concatenation.
 - The exact size is part of the format: any other length is rejected.
@@ -333,7 +334,7 @@ The caller skips `LockWorkStation()` when the PC is already locked; the trigger 
 
 - An `away` episode locks the PC **once**. If the user unlocks the PC while the Mac still reports `away`, the agent does not lock again until it sees a new episode number.
 - The consumed episode is keyed by `(session, episode)`, so a restarted Mac app starting again at episode 1 is a new episode.
-- **Baseline:** the first accepted message after the agent starts only records state. An `away` episode already in progress does not lock (scenario 9). This avoids a lock at logon.
+- **Baseline:** the first accepted message after the agent starts, or after a pairing completes (the policy is reset then), only records state. An `away` episode already in progress does not lock (scenario 9). This avoids a lock at logon.
 - `sleeping`, `disabled`, `goodbye` and silence never lock.
 
 ### 10.4 Locking and verification
@@ -377,13 +378,13 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 | Aspect     | Decision                                                                                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime    | .NET 8, self-contained single-file, x64 + arm64                                                                                                               |
+| Runtime    | .NET 10 (LTS), self-contained single-file, x64 + arm64                                                                                                              |
 | UI         | `NotifyIcon` tray app (WinForms), status window, pairing window, toasts                                                                                       |
 | Start      | Per-user at logon via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (on by default, option in tray menu)                                               |
 | Privileges | Standard user. No admin needed except for the one-time firewall rule.                                                                                         |
 | Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                               |
 | Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                    |
-| Firewall   | Installer asks once to add an inbound UDP rule: Private profile only, port 47820, program-scoped                                                              |
+| Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                             |
 | Config     | `%LOCALAPPDATA%\MacBookLockAgent\config.json` (port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)                               |
 | Logging    | `%LOCALAPPDATA%\MacBookLockAgent\agent.log`, capped at 1 MB with one rollover                                                                                 |
 | Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                        |
