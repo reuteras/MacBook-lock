@@ -7,6 +7,11 @@ enum Keychain {
     private static let service = "io.github.reuteras.MacBookLock"
 
     static func read(_ account: String) -> String? {
+        readData(account: account, service: service, what: account).flatMap { String(bytes: $0, encoding: .utf8) }
+    }
+
+    /// One generic password item; `what` names it in the log.
+    private static func readData(account: String, service: String, what: String) -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -18,11 +23,11 @@ enum Keychain {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess, let data = item as? Data else {
             if status != errSecItemNotFound {
-                AppLog.warning("Could not read \(account) from the keychain: \(message(status))")
+                AppLog.warning("Could not read \(what) from the keychain: \(message(status))")
             }
             return nil
         }
-        return String(bytes: data, encoding: .utf8)
+        return data
     }
 
     /// Stores the value, replacing any earlier one. An empty value removes the item.
@@ -60,22 +65,7 @@ enum Keychain {
     static let peerService = "io.github.reuteras.MacBookLock.peer"
 
     static func readPeerKey(account: String) -> Data? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: peerService,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else {
-            if status != errSecItemNotFound {
-                AppLog.warning("Could not read the Peer Lock key from the keychain: \(message(status))")
-            }
-            return nil
-        }
-        return data
+        readData(account: account, service: peerService, what: "the Peer Lock key")
     }
 
     /// Stores the pairing key on this Mac only: never synced to iCloud Keychain.

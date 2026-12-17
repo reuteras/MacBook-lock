@@ -49,7 +49,7 @@ v2 changes from the first draft: the PC locks only when MacBook Lock locks the M
 | Heartbeat        | Periodic STATE message from the Mac                                                      |
 | Pairing window   | Up to 2 minutes, opened by the user on the agent, in which it accepts one pairing        |
 | Comparison code  | 6-digit code both sides derive during pairing; the user checks they are equal (§9)       |
-| `sender_id`      | Random 16-byte id of one install (Mac or agent), created once and kept across re-pairing |
+| `sender_id`      | Random 16-byte ID of one install (Mac or agent), created once and kept across re-pairing |
 
 ## 5. Architecture
 
@@ -483,7 +483,7 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 2. Mac: pairing exchange, `PeerLinkService`, settings and menu. **Done** (behind the off-by-default toggle).
 3. Windows agent MVP: pairing window, listener, lock, ACK, firewall rule, tests against the vectors.
 4. Beta: "Peer Lock (experimental)".
-5. Docs: README section, firewall notes.
+5. Docs: readme section, firewall notes.
 
 ## 18. Decisions (were open questions in draft v1)
 

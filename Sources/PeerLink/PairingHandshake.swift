@@ -86,7 +86,7 @@ public struct PairingInitiator: Sendable {
     /// PAIR_REVEAL, once PAIR_KEY has arrived.
     public private(set) var reveal: Data?
     public private(set) var result: PairingResult?
-    private let privateKey: P256.KeyAgreement.PrivateKey
+    private let privateKey: P256.KeyAgreement.PrivateKey // gitleaks:allow (a declaration, not a key)
     private let nonce: [UInt8]
     private var keyMessage: Data?
 
@@ -144,7 +144,7 @@ public struct PairingResponder: Sendable {
     /// The Mac that started this attempt, once PAIR_HELLO has arrived.
     public private(set) var peerID: UUID?
     public private(set) var result: PairingResult?
-    private let privateKey: P256.KeyAgreement.PrivateKey
+    private let privateKey: P256.KeyAgreement.PrivateKey // gitleaks:allow (a declaration, not a key)
     private let nonce: [UInt8]
     private var hello: Data?
     private var keyMessage: Data?
