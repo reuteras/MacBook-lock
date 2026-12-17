@@ -1,11 +1,11 @@
 # Spec: Peer Lock — MacBook Lock signals a Windows PC to lock
 
-|            |                                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Status     | Draft v2 — `PeerLink` core and Mac app implemented; Windows agent in progress                                           |
-| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                       |
-| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent) |
-| Date       | 2026-12-17                                                                                                              |
+|            |                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status     | v2 — `PeerLink` core and Mac app implemented; Windows agent 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
+| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                              |
+| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                        |
+| Date       | 2026-12-17                                                                                                                                     |
 
 ---
 
@@ -492,9 +492,9 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 1. `PeerLink` target + vectors + tests. **Done.**
 2. Mac: pairing exchange, `PeerLinkService`, settings and menu. **Done** (behind the off-by-default toggle).
-3. Windows agent MVP: pairing window, listener, lock, ACK, firewall rule, tests against the vectors.
+3. Windows agent MVP: pairing window, listener, lock, ACK, firewall rule, tests against the vectors. **Done** (Windows agent 0.3.0, with the tray pause).
 4. Beta: "Peer Lock (experimental)".
-5. Docs: readme section, firewall notes.
+5. Docs: readme section (**done**), firewall notes (**done**: [Windows-Lock › Firewall](https://github.com/reuteras/Windows-Lock#firewall)).
 
 ## 18. Decisions (were open questions in draft v1)
 
