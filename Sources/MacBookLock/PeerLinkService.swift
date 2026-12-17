@@ -22,6 +22,8 @@ final class PeerLinkService {
         case notResponding
         /// The PC reported that it did not lock after it was told to.
         case lockFailed
+        /// The PC's user paused locking from the agent's tray menu.
+        case paused(until: Date)
     }
 
     private(set) var status: LinkStatus = .off
@@ -41,6 +43,10 @@ final class PeerLinkService {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var lastAckSeq: UInt64 = 0
     @ObservationIgnored private var lockSentAt: Date?
+    /// The last lock request was Lock Now, which locks the PC even while it is paused.
+    @ObservationIgnored private var lockSentWasLockNow = false
+    /// The end of the PC's pause, from its last ACK.
+    @ObservationIgnored private var pcPausedUntil: Date?
     @ObservationIgnored private var lockFailedAt: Date?
     @ObservationIgnored private var useLastAddress = false
     @ObservationIgnored var pairingSession: PairingSession?
@@ -85,7 +91,7 @@ final class PeerLinkService {
         // near in between: this app is locking the Mac, so the PC must lock (spec §6).
         if machine.flags.away { _ = machine.handle(.away(false)) }
         apply(.away(true))
-        markLockSent()
+        markLockSent(lockNow: false)
     }
 
     /// The device is near again: the episode is over.
@@ -104,7 +110,7 @@ final class PeerLinkService {
         guard channel != nil else { return }
         AppLog.event("Peer Lock: telling the PC to lock (Lock Now)")
         burst(.lockNow)
-        markLockSent()
+        markLockSent(lockNow: true)
     }
 
     /// Send test from Settings: the PC shows a message and does not lock.
@@ -233,9 +239,10 @@ final class PeerLinkService {
         }
     }
 
-    private func markLockSent() {
+    private func markLockSent(lockNow: Bool) {
         guard channel != nil else { return }
         lockSentAt = Date()
+        lockSentWasLockNow = lockNow
         lockFailedAt = nil
     }
 
@@ -293,12 +300,16 @@ extension PeerLinkService {
         let now = Date()
         lastAck = now
         pcLocked = ack.pcStatus.locked
+        let paused = ack.pcStatus.isPaused(nowMs: Self.nowMs())
+        pcPausedUntil = paused ? ack.pcStatus.pausedUntil.map { Date(timeIntervalSince1970: Double($0) / 1_000) } : nil
         if let address = channel?.remoteIP, address != settings.peerLastAddress, !useLastAddress {
             settings.peerLastAddress = address
         }
 
         if let sent = lockSentAt, Self.lockReportWindow.contains(now.timeIntervalSince(sent)) {
-            if ack.pcStatus.locked {
+            if ack.pcStatus.locked || (paused && !lockSentWasLockNow) {
+                // Locked, or paused on the PC: a paused PC skips automatic locks (spec §10.2).
+                if !ack.pcStatus.locked { AppLog.info("Peer Lock: the PC did not lock because it is paused") }
                 lockSentAt = nil
             } else if lockFailedAt == nil {
                 lockFailedAt = now
@@ -348,7 +359,11 @@ extension PeerLinkService {
         if let failed = lockFailedAt, pcLocked == false, Date().timeIntervalSince(failed) < 300 {
             next = .lockFailed
         } else if let lastAck, Date().timeIntervalSince(lastAck) <= limit {
-            next = .responding
+            if let until = pcPausedUntil, until > Date() {
+                next = .paused(until: until)
+            } else {
+                next = .responding
+            }
         } else if lastAck == nil, let channel, Date().timeIntervalSince(channel.created) <= limit {
             next = .connecting
         } else {
@@ -356,6 +371,9 @@ extension PeerLinkService {
         }
         if next != status {
             if next == .notResponding { AppLog.event("Peer Lock: the PC is not responding") }
+            if case .paused(let until) = next, !(status.isPaused) {
+                AppLog.info("Peer Lock: the PC is paused until \(until.formatted(date: .omitted, time: .shortened))")
+            }
             if next == .responding, status == .notResponding || status == .connecting {
                 AppLog.info("Peer Lock: the PC is responding")
             }

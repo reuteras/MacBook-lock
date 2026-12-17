@@ -276,6 +276,8 @@ How it works and why it is safe:
 - The key is stored in the login keychain on this Mac only (not in iCloud Keychain).
 - The menu shows the PC's state: Connected, Not responding, or "The PC did not lock" if the PC
   reports that locking failed. You also get a notification when it did not lock.
+- The agent's tray menu can pause locking on the PC for 15 minutes, 1 hour or 4 hours. The Mac
+  then shows "PC paused until …". Lock Now still locks a paused PC.
 
 The full design and the security analysis are in [docs/peer-lock.md](docs/peer-lock.md).
 

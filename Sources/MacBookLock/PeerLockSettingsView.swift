@@ -8,11 +8,17 @@ extension PeerLinkService.LinkStatus {
         case .responding: "Connected"
         case .notResponding: "Not responding"
         case .lockFailed: "The PC did not lock"
+        case .paused(let until): "PC paused until \(until.formatted(date: .omitted, time: .shortened))"
         }
     }
 
     var isProblem: Bool {
         self == .notResponding || self == .lockFailed
+    }
+
+    var isPaused: Bool {
+        if case .paused = self { return true }
+        return false
     }
 }
 
