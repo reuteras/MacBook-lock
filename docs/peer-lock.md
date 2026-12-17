@@ -173,12 +173,15 @@ ACK (agent → Mac), sent in reply to every accepted message (rate-limited to 1/
   "pc": {
     "locked": true,
     "last_lock_reason": "away",
+    "paused_until": 1765897723456,
     "agent_version": "1.0.0"
   }
 }
 ```
 
-ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce. `last_lock_reason` is `away`, `lock_now`, or `null` before the agent has locked.
+ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce. `last_lock_reason` is `away`, `lock_now`, or `null` (or left out) before the agent has locked.
+`paused_until` (int64, ms since the Unix epoch, > 0) is present only while the PC's user has paused locking (§10.1); a value at or before the Mac's clock means not paused.
+Receivers accept the fields in any order.
 
 ### 8.4 Message types
 
@@ -337,6 +340,10 @@ The Mac can compute everything once it has PAIR_KEY; the agent once it has a val
 
 There is no lock option: the agent always locks on a new `away` episode and on `lock_now`, from the moment pairing completes (G3). The only settings are the port, start at logon, and the clock-skew window.
 
+The tray menu can **pause** locking for 15 min, 1 h or 4 h, and **Resume** ends the pause early. The pause is kept in memory only (an agent restart or reboot ends it).
+While paused, the agent skips the lock for a new `away` episode, but the policy still consumes the episode, so the PC does not lock when the pause ends. `lock_now` still locks: it is a deliberate action.
+Every ACK during the pause carries `paused_until` (§8.3). Pausing MacBook Lock on the Mac already sets `disabled`, so it pauses the PC as well.
+
 ### 10.2 Trigger evaluation
 
 On each accepted STATE message:
@@ -349,7 +356,7 @@ elif away && !disabled && (session, episode) not consumed:
                                                lock("away"); mark (session, episode) consumed
 ```
 
-The caller skips `LockWorkStation()` when the PC is already locked; the trigger is consumed either way.
+The caller skips `LockWorkStation()` when the PC is already locked, and for `away` while the PC is paused (§10.1); the trigger is consumed either way.
 
 ### 10.3 Re-lock guard
 
@@ -362,7 +369,8 @@ The caller skips `LockWorkStation()` when the PC is already locked; the trigger 
 
 1. Call `LockWorkStation()` (user32). This must happen in the interactive session, which is why the agent is a per-user process, **not** a Windows service (services run in session 0).
 2. Wait up to 3 s for `WTS_SESSION_LOCK` (via `WTSRegisterSessionNotification` / `WM_WTSSESSION_CHANGE`).
-3. If no lock event: turn the display off with `SendMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`, show a toast, write an error log entry, and report `pc.locked = false` in the next ACK. The Mac then shows a warning.
+3. If no lock event: turn the display off with `SendMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`, show a toast, write an error log entry, and report `pc.locked = false` in the next ACK. The Mac then shows a warning,
+   except after `away` while the ACK carries a future `paused_until`: then it shows "PC paused until HH:MM" instead.
 4. `LockWorkStation` can be blocked by policy (for example `DisableLockWorkstation`). The agent checks this on startup and shows a warning in its status window if locking is disabled.
 
 ## 11. Mac app

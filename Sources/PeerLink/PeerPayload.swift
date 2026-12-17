@@ -115,18 +115,29 @@ public struct StatePayload: Codable, Equatable, Sendable {
 public struct PCStatus: Codable, Equatable, Sendable {
     public var locked: Bool
     public var lastLockReason: String?
+    /// While the PC's user has paused locking from the agent's tray menu: the end of the pause,
+    /// in milliseconds since the Unix epoch. Left out when not paused (spec §10.1).
+    public var pausedUntil: Int64?
     public var agentVersion: String
 
-    public init(locked: Bool, lastLockReason: String? = nil, agentVersion: String) {
+    public init(locked: Bool, lastLockReason: String? = nil, pausedUntil: Int64? = nil, agentVersion: String) {
         self.locked = locked
         self.lastLockReason = lastLockReason
+        self.pausedUntil = pausedUntil
         self.agentVersion = agentVersion
     }
 
     enum CodingKeys: String, CodingKey {
         case locked
         case lastLockReason = "last_lock_reason"
+        case pausedUntil = "paused_until"
         case agentVersion = "agent_version"
+    }
+
+    /// Whether the PC's pause is still running at `nowMs`. A value in the past means not paused.
+    public func isPaused(nowMs: Int64) -> Bool {
+        guard let pausedUntil else { return false }
+        return pausedUntil > nowMs
     }
 }
 
@@ -159,6 +170,7 @@ public struct AckPayload: Codable, Equatable, Sendable {
 
     public var isValid: Bool {
         version == StatePayload.schemaVersion && PeerSession.isValid(ackSession) && ackSeq >= 1 && timestamp >= 0
+            && (pcStatus.pausedUntil ?? 1) > 0
     }
 }
 

@@ -167,6 +167,13 @@ enum VectorGenerator {
                 + #""pc":{"locked":true,"last_lock_reason":"lock_now","agent_version":"1.0.0"}}"#,
             direction: "to_mac"
         )
+        try sealed(
+            "ACK from a paused agent", expect: "accept", type: .ack, sender: agentID,
+            payload: #"{"v":1,"ack_session":"0a1b2c3d4e5f6071","ack_seq":2,"ts":1765894125020,"#
+                + #""pc":{"locked":false,"last_lock_reason":"away","paused_until":1765897725020,"#
+                + #""agent_version":"1.0.0"}}"#,
+            direction: "to_mac"
+        )
 
         return VectorFile(
             description: [
