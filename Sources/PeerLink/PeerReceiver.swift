@@ -16,29 +16,38 @@ public struct PeerReceiver: Sendable {
         public let payload: StatePayload
     }
 
-    private struct Peer: Sendable {
-        let key: SymmetricKey
-        var guardState: ReplayGuard
-    }
-
+    /// The one message type this receiver opens: `.state` for the paired Mac with the stored key,
+    /// `.pairConfirm` for a pairing in progress with the pending key. The key is chosen by type,
+    /// never by trying several (§8.6 step 2), because the Mac's `sender_id` is the same across
+    /// re-pairing.
+    public let accepts: PeerMessageType
+    public let senderID: UUID
     public let skewWindowMs: Int64
-    private var peers: [UUID: Peer] = [:]
+    private let key: SymmetricKey
+    private var guardState: ReplayGuard
     /// Rejections per class, for the status window.
     public private(set) var counters: [PeerRejection: Int] = [:]
 
-    public init(skewWindowMs: Int64 = PeerTiming.defaultSkewWindowMs) {
+    public init(
+        accepts: PeerMessageType = .state,
+        senderID: UUID,
+        key: SymmetricKey,
+        skewWindowMs: Int64 = PeerTiming.defaultSkewWindowMs
+    ) {
+        precondition(accepts == .state || accepts == .pairConfirm)
+        self.accepts = accepts
+        self.senderID = senderID
+        self.key = key
         self.skewWindowMs = skewWindowMs
+        self.guardState = ReplayGuard(skewWindowMs: skewWindowMs)
     }
 
-    public var isEmpty: Bool { peers.isEmpty }
-
-    /// Adds or replaces a paired Mac. Replacing resets its replay state.
-    public mutating func pair(senderID: UUID, key: SymmetricKey) {
-        peers[senderID] = Peer(key: key, guardState: ReplayGuard(skewWindowMs: skewWindowMs))
-    }
-
-    public mutating func unpair(senderID: UUID) {
-        peers[senderID] = nil
+    /// The receiver for the newly paired Mac once a pairing completes: same key, and the replay
+    /// guard that accepted PAIR_CONFIRM carries over (§8.7).
+    public func promotedToState() -> PeerReceiver {
+        var next = PeerReceiver(accepts: .state, senderID: senderID, key: key, skewWindowMs: skewWindowMs)
+        next.guardState = guardState
+        return next
     }
 
     /// Runs the validation steps; counts and rethrows the first failure.
@@ -52,22 +61,21 @@ public struct PeerReceiver: Sendable {
     }
 
     private mutating func validate(_ datagram: Data, nowMs: Int64) throws(PeerRejection) -> Accepted {
-        // 1. Size, magic, version. An agent accepts only Mac → agent types.
+        // 1. Size, magic, version, and the one type this receiver accepts.
         let header = try PeerFrame.parseHeader(datagram)
-        guard let type = header.type, type == .state || type == .pairConfirm else { throw .unknownType }
+        guard header.type == accepts else { throw .unknownType }
         // 2. Known sender.
-        guard var peer = peers[header.senderID] else { throw .unknownSender }
+        guard header.senderID == senderID else { throw .unknownSender }
         // 3. Authenticate and decrypt.
-        let plaintext = try PeerFrame.open(datagram, key: peer.key)
+        let plaintext = try PeerFrame.open(datagram, key: key)
         // 4. Schema.
         guard let payload = PeerJSON.decode(StatePayload.self, from: plaintext),
-            payload.isValid(for: type)
+            payload.isValid(for: accepts)
         else { throw .schema }
         // 5 + 6. Clock skew, then replay.
-        try peer.guardState.accept(
+        try guardState.accept(
             session: payload.session, seq: payload.seq, timestamp: payload.timestamp, nowMs: nowMs
         )
-        peers[header.senderID] = peer
-        return Accepted(senderID: header.senderID, type: type, payload: payload)
+        return Accepted(senderID: header.senderID, type: accepts, payload: payload)
     }
 }

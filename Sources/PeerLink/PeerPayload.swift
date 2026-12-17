@@ -1,23 +1,22 @@
 import Foundation
 
-/// The state flags a Mac publishes (spec §6). They are independent, so the agent can apply its
-/// own policy to each.
+/// The state flags a Mac publishes (spec §6). Only `away` can make the agent lock.
 public struct PeerFlags: Codable, Equatable, Sendable {
+    /// MacBook Lock locked the Mac automatically, and the device has not come back yet.
     public var away: Bool
-    public var macLocked: Bool
+    /// The Mac is about to sleep. Informational: the agent never locks on it.
     public var sleeping: Bool
+    /// Automatic locking is off on the Mac. Informational: while set, the Mac never sends `away`.
     public var disabled: Bool
 
-    public init(away: Bool = false, macLocked: Bool = false, sleeping: Bool = false, disabled: Bool = false) {
+    public init(away: Bool = false, sleeping: Bool = false, disabled: Bool = false) {
         self.away = away
-        self.macLocked = macLocked
         self.sleeping = sleeping
         self.disabled = disabled
     }
 
     enum CodingKeys: String, CodingKey {
         case away
-        case macLocked = "mac_locked"
         case sleeping
         case disabled
     }

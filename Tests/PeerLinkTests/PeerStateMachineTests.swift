@@ -5,21 +5,20 @@ import XCTest
 final class PeerStateMachineTests: XCTestCase {
     func testEpisodeCountsAwayRisingEdges() {
         var machine = PeerStateMachine()
-        XCTAssertEqual(machine.handle(.detector(away: true)), .stateChange)
+        XCTAssertEqual(machine.handle(.away( true)), .stateChange)
         XCTAssertEqual(machine.episode, 1)
-        XCTAssertNil(machine.handle(.detector(away: true)))
+        XCTAssertNil(machine.handle(.away( true)))
         XCTAssertEqual(machine.episode, 1)
-        XCTAssertEqual(machine.handle(.detector(away: false)), .stateChange)
-        XCTAssertEqual(machine.handle(.detector(away: true)), .stateChange)
+        XCTAssertEqual(machine.handle(.away( false)), .stateChange)
+        XCTAssertEqual(machine.handle(.away( true)), .stateChange)
         XCTAssertEqual(machine.episode, 2)
     }
 
     func testFlagsAreIndependent() {
         var machine = PeerStateMachine()
-        _ = machine.handle(.screen(locked: true))
         _ = machine.handle(.disabled(true))
-        XCTAssertEqual(machine.flags, PeerFlags(away: false, macLocked: true, sleeping: false, disabled: true))
-        XCTAssertNil(machine.handle(.screen(locked: true)))
+        XCTAssertEqual(machine.flags, PeerFlags(away: false, sleeping: false, disabled: true))
+        XCTAssertNil(machine.handle(.disabled(true)))
     }
 
     func testSleepAndWakeAlwaysSend() {
@@ -33,7 +32,7 @@ final class PeerStateMachineTests: XCTestCase {
 
     func testPayloadsHaveIncreasingSeqAndValidate() throws {
         var machine = PeerStateMachine(intervalMs: 5_000)
-        _ = machine.handle(.detector(away: true))
+        _ = machine.handle(.away( true))
         let payloads = PeerTiming.burstOffsetsMs.map {
             machine.nextPayload(reason: .stateChange, nowMs: 1_000 + Int64($0))
         }
@@ -44,7 +43,8 @@ final class PeerStateMachineTests: XCTestCase {
         let data = try PeerJSON.encode(payloads[0])
         XCTAssertEqual(PeerJSON.decode(StatePayload.self, from: data), payloads[0])
         let json = try XCTUnwrap(String(bytes: data, encoding: .utf8))
-        XCTAssertTrue(json.contains(#""mac_locked":false"#))
+        XCTAssertTrue(json.contains(#""state":{"away":true,"disabled":false,"sleeping":false}"#))
+        XCTAssertFalse(json.contains("mac_locked"))
         XCTAssertTrue(json.contains(#""ts":1000"#))
         XCTAssertFalse(json.contains("peer_name"))
     }
