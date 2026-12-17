@@ -249,7 +249,10 @@ v2 uses an ephemeral ECDH key exchange authenticated by the user comparing a 6-d
 2. **Mac:** Settings → **Windows PC** → **Pair…**, the user types the name or address shown on the PC, and the Mac starts the exchange (§9.3).
 3. Both sides show the same 6-digit comparison code, as `123 456`. The user checks that the two codes are equal and clicks **Codes match** on both. If they differ, the user clicks **Codes differ** on either side, which aborts the pairing; both sides warn that someone may be interfering.
 4. After the user confirms on the Mac, the Mac sends PAIR_CONFIRM under the new key, once per second until an ACK arrives or the window ends. The agent ignores PAIR_CONFIRM until its own user has confirmed, then accepts it (§8.6), stores the Mac, replies with an ACK and shows "Paired with <peer_name>". The Mac stores the PC when the ACK opens under the new key from the agent's `sender_id`.
-5. The agent's pairing window then closes; from then on it accepts only STATE and PAIR_CONFIRM from the paired Mac.
+5. The agent then uses the new key for STATE. Until the original 120 s deadline it keeps the pairing receiver too, in case
+   its ACK was lost: it opens only PAIR_CONFIRM, with the new key and the replay guard it shares with the STATE receiver
+   (so every resend needs a fresh `seq`), ACKs each one and changes nothing else. After the deadline PAIR_CONFIRM is an
+   unknown type again, and the pairing types are no longer accepted.
 
 A pairing replaces the previous peer on each side only when it completes. An aborted or timed-out pairing leaves the old pairing untouched.
 
