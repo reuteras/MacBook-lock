@@ -167,8 +167,9 @@ final class UpdateService {
         text.isEditable = false
         text.autoresizingMask = [.width]
         text.textContainerInset = NSSize(width: 6, height: 6)
-        text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        text.string = notes.isEmpty ? "No release notes." : notes
+        text.font = .systemFont(ofSize: NSFont.systemFontSize)
+        let changes = UpdateCheck.changes(fromNotes: notes)
+        text.string = changes.isEmpty ? "No release notes." : "What's new:\n\n" + changes
         scroll.documentView = text
         return scroll
     }
