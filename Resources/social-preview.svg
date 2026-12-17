@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title">
+  <title id="title">MacBook Lock social preview</title>
+  <!-- GitHub social preview (Settings → Social preview), 1280 x 640. Content stays inside a 64 px margin.
+       The icon is linked from AppIcon/AppIcon.svg. Render it with a tool that loads linked files,
+       such as cairosvg with its unsafe option. -->
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F1B3D"/>
+      <stop offset="1" stop-color="#1A2F6B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#page)"/>
+  <image x="83" y="120" width="400" height="400" href="AppIcon/AppIcon.svg"/>
+  <g font-family="Inter, -apple-system, Helvetica Neue, sans-serif" fill="#FFFFFF">
+    <text x="512" y="282" font-size="88" font-weight="700">MacBook Lock</text>
+    <text x="514" y="352" font-size="34" fill="#C9D6F5">Locks your Mac when you walk away</text>
+    <text x="514" y="398" font-size="34" fill="#C9D6F5">with your iPhone or Apple Watch.</text>
+    <text x="514" y="466" font-size="26" fill="#8FA6E0">Menu bar app for Macs with Apple silicon</text>
+  </g>
+</svg>
