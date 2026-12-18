@@ -61,7 +61,7 @@ final class CompanionRecordsTests: XCTestCase {
     func testMinimalStatusDecodesWithOptionalsMissing() throws {
         let json = """
         {"schema":1,"mac_name":"Mac","app_version":"1.0","updated_at":1766000000,"heartbeat_s":900,
-         "power":"awake","screen_locked":true,"guarding":"on","proximity":"far"}
+            "power":"awake","screen_locked":true,"guarding":"on","proximity":"far"}
         """
         let status = try decoder().decode(CompanionStatus.self, from: Data(json.utf8))
         XCTAssertTrue(status.screenLocked)
@@ -72,8 +72,8 @@ final class CompanionRecordsTests: XCTestCase {
     func testUnknownEnumValuesDecodeAsUnknown() throws {
         let json = """
         {"schema":1,"mac_name":"Mac","app_version":"9.0","updated_at":1766000000,"heartbeat_s":900,
-         "power":"hibernating","screen_locked":false,"guarding":"holiday","proximity":"teleported",
-         "last_lock_reason":"cosmic_ray","last_command_result":"queued","peer":"three_pcs","extra":42}
+            "power":"hibernating","screen_locked":false,"guarding":"holiday","proximity":"teleported",
+            "last_lock_reason":"cosmic_ray","last_command_result":"queued","peer":"three_pcs","extra":42}
         """
         let status = try decoder().decode(CompanionStatus.self, from: Data(json.utf8))
         XCTAssertEqual(status.power, .unknown)
@@ -87,7 +87,7 @@ final class CompanionRecordsTests: XCTestCase {
     func testWrongTypeFailsToDecode() {
         let json = """
         {"schema":1,"mac_name":"Mac","app_version":"1.0","updated_at":1766000000,"heartbeat_s":900,
-         "power":"awake","screen_locked":"yes","guarding":"on","proximity":"far"}
+            "power":"awake","screen_locked":"yes","guarding":"on","proximity":"far"}
         """
         XCTAssertThrowsError(try decoder().decode(CompanionStatus.self, from: Data(json.utf8)))
     }
