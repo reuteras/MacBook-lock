@@ -22,6 +22,8 @@ final class PeerLinkService {
         case notResponding
         /// The PC reported that it did not lock after it was told to.
         case lockFailed
+        /// The PC never reported whether it locked after it was told to.
+        case lockUnconfirmed
         /// The PC's user paused locking from the agent's tray menu.
         case paused(until: Date)
     }
@@ -42,12 +44,12 @@ final class PeerLinkService {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var lastAckSeq: UInt64 = 0
-    @ObservationIgnored private var lockSentAt: Date?
-    /// The last lock request was Lock Now, which locks the PC even while it is paused.
-    @ObservationIgnored private var lockSentWasLockNow = false
+    /// The outcome of the latest lock request (spec §11.3).
+    @ObservationIgnored var lockTracker = LockRequestTracker()
+    /// When the latest lock request failed or went unconfirmed; shown for `lockProblemShownFor`.
+    @ObservationIgnored var lockProblemAt: Date?
     /// The end of the PC's pause, from its last ACK.
     @ObservationIgnored private var pcPausedUntil: Date?
-    @ObservationIgnored private var lockFailedAt: Date?
     @ObservationIgnored private var useLastAddress = false
     @ObservationIgnored var pairingSession: PairingSession?
     /// "Peter's MacBook Pro", sent in PAIR_CONFIRM and shown on the PC.
@@ -55,8 +57,9 @@ final class PeerLinkService {
 
     /// Accept an ACK only if its timestamp is this close to our clock (spec §8.7).
     static let skewWindow: TimeInterval = Double(PeerTiming.defaultSkewWindowMs) / 1_000
-    /// An ACK in this window after a lock was sent tells whether the PC locked (spec §10.4).
-    static let lockReportWindow: ClosedRange<TimeInterval> = 3.5...20
+    /// How long a failed or unconfirmed lock stays in the status, unless the PC reports that it
+    /// is locked before then.
+    static let lockProblemShownFor: TimeInterval = 300
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -90,8 +93,9 @@ final class PeerLinkService {
         // Every automatic lock is a new episode for the PC, even if the device was never seen
         // near in between: this app is locking the Mac, so the PC must lock (spec §6).
         if machine.flags.away { _ = machine.handle(.away(false)) }
+        let firstSeq = machine.seq + 1
         apply(.away(true))
-        markLockSent(lockNow: false)
+        markLockSent(firstSeq: firstSeq, lockNow: false)
     }
 
     /// The device is near again: the episode is over.
@@ -109,8 +113,9 @@ final class PeerLinkService {
     func lockNow() {
         guard channel != nil else { return }
         AppLog.event("Peer Lock: telling the PC to lock (Lock Now)")
+        let firstSeq = machine.seq + 1
         burst(.lockNow)
-        markLockSent(lockNow: true)
+        markLockSent(firstSeq: firstSeq, lockNow: true)
     }
 
     /// Send test from Settings: the PC shows a message and does not lock.
@@ -239,11 +244,11 @@ final class PeerLinkService {
         }
     }
 
-    private func markLockSent(lockNow: Bool) {
+    /// A lock request whose first copy has `seq` `firstSeq` (spec §11.3).
+    private func markLockSent(firstSeq: UInt64, lockNow: Bool) {
         guard channel != nil else { return }
-        lockSentAt = Date()
-        lockSentWasLockNow = lockNow
-        lockFailedAt = nil
+        lockTracker.sent(session: machine.session, firstSeq: firstSeq, nowMs: Self.nowMs(), isLockNow: lockNow)
+        lockProblemAt = nil
     }
 
     /// Three copies, each with its own `seq` (spec §8.5).
@@ -266,7 +271,7 @@ final class PeerLinkService {
         let payload = machine.nextPayload(reason: reason, nowMs: Self.nowMs())
         do {
             channel.send(try PeerFrame.seal(
-                type: .state, senderID: settings.peerMacID, payload: try PeerJSON.encode(payload), key: key
+                type: .state, senderID: settings.peerMacID, payload: try payload.encodedPadded(), key: key
             ))
         } catch {
             AppLog.warning("Peer Lock: could not encode a message: \(error)")
@@ -306,20 +311,7 @@ extension PeerLinkService {
             settings.peerLastAddress = address
         }
 
-        if let sent = lockSentAt, Self.lockReportWindow.contains(now.timeIntervalSince(sent)) {
-            if ack.pcStatus.locked || (paused && !lockSentWasLockNow) {
-                // Locked, or paused on the PC: a paused PC skips automatic locks (spec §10.2).
-                if !ack.pcStatus.locked { AppLog.info("Peer Lock: the PC did not lock because it is paused") }
-                lockSentAt = nil
-            } else if lockFailedAt == nil {
-                lockFailedAt = now
-                AppLog.event("Peer Lock: the PC reports that it did NOT lock")
-                Notifier.post(
-                    title: "The Windows PC did not lock",
-                    body: "MacBook Lock told \(settings.peerHost) to lock, but it reports that it is still unlocked."
-                )
-            }
-        }
+        if let outcome = lockTracker.received(ack, nowMs: Self.nowMs()) { report(outcome) }
         updateStatus()
     }
 
@@ -338,6 +330,7 @@ extension PeerLinkService {
     private func tick() {
         if channel?.hasFailed == true { openChannel() }
         send(.heartbeat)
+        if let outcome = lockTracker.tick(nowMs: Self.nowMs(), intervalMs: machine.intervalMs) { report(outcome) }
         updateStatus()
         guard status == .notResponding, let channel else { return }
         // Try the other address now and then: the name may not resolve, or the PC got a new IP.
@@ -356,8 +349,8 @@ extension PeerLinkService {
         }
         let limit = Double(PeerTiming.notRespondingMs(intervalMs: machine.intervalMs)) / 1_000
         let next: LinkStatus
-        if let failed = lockFailedAt, pcLocked == false, Date().timeIntervalSince(failed) < 300 {
-            next = .lockFailed
+        if let problem = lockProblem {
+            next = problem
         } else if let lastAck, Date().timeIntervalSince(lastAck) <= limit {
             if let until = pcPausedUntil, until > Date() {
                 next = .paused(until: until)

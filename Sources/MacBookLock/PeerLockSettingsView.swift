@@ -8,12 +8,13 @@ extension PeerLinkService.LinkStatus {
         case .responding: "Connected"
         case .notResponding: "Not responding"
         case .lockFailed: "The PC did not lock"
+        case .lockUnconfirmed: "The PC did not confirm the lock"
         case .paused(let until): "PC paused until \(until.formatted(date: .omitted, time: .shortened))"
         }
     }
 
     var isProblem: Bool {
-        self == .notResponding || self == .lockFailed
+        self == .notResponding || self == .lockFailed || self == .lockUnconfirmed
     }
 
     var isPaused: Bool {

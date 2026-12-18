@@ -146,6 +146,19 @@ final class VectorTests: XCTestCase {
         }
     }
 
+    func testBudget() throws {
+        let budget = try Self.loadVectors().budget
+        XCTAssertEqual(budget.smallestState.utf8.count, budget.smallestStateBytes)
+        XCTAssertEqual(budget.largestAck.utf8.count, budget.largestAckBytes)
+        XCTAssertGreaterThanOrEqual(budget.smallestStateBytes, budget.minStatePlaintextBytes)
+        XCTAssertLessThanOrEqual(budget.largestAckBytes, budget.smallestStateBytes)
+        let state = try XCTUnwrap(PeerJSON.decode(StatePayload.self, from: Data(budget.smallestState.utf8)))
+        XCTAssertTrue(state.isValid(for: .state))
+        let ack = try XCTUnwrap(PeerJSON.decode(AckPayload.self, from: Data(budget.largestAck.utf8)))
+        XCTAssertTrue(ack.isValid)
+        XCTAssertEqual(ack.pcStatus.agentVersion.count, budget.maxAgentVersionLength)
+    }
+
     // MARK: - File format
 
     static func loadVectors() throws -> VectorFile {
@@ -175,6 +188,17 @@ struct VectorFile: Codable {
     var frames: [FrameVector]
     var handshake: HandshakeVector
     var handshakeRejects: [HandshakeRejectVector]
+    var budget: BudgetVector
+}
+
+/// Spec §13.3: no ACK is larger than the message it answers.
+struct BudgetVector: Codable {
+    var minStatePlaintextBytes: Int
+    var maxAgentVersionLength: Int
+    var smallestState: String
+    var smallestStateBytes: Int
+    var largestAck: String
+    var largestAckBytes: Int
 }
 
 struct FrameVector: Codable {

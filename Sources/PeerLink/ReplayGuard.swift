@@ -21,8 +21,9 @@ public enum PeerTiming {
     }
 }
 
-/// Replay protection for messages from one paired Mac (spec §8.7). Holds state in memory only:
-/// after a restart, the first fresh message establishes the session.
+/// Replay protection for messages from one paired Mac (spec §8.7). This type keeps its state in
+/// memory; the Windows agent persists it per paired Mac and restores it on restart. With no
+/// stored state, the first fresh message establishes the session.
 public struct ReplayGuard: Sendable {
     public let skewWindowMs: Int64
     public private(set) var currentSession: String?

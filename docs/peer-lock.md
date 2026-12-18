@@ -5,7 +5,7 @@
 | Status     | v2 — `PeerLink` core and Mac app implemented; Windows agent 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
 | Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                              |
 | Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                        |
-| Date       | 2026-12-17                                                                                                                                     |
+| Date       | 2026-12-18                                                                                                                                     |
 
 ---
 
@@ -161,6 +161,10 @@ STATE (Mac → agent):
 | `episode`     | uint32              | Increments every time `away` goes false → true                         |
 | `interval_ms` | int                 | Sender's heartbeat interval (2000–30000)                               |
 | `peer_name`   | string              | Only in PAIR_CONFIRM, with `reason: "pair_confirm"`: the Mac's name    |
+| `pad`         | string              | Optional filler (`0` characters) to reach the minimum size; ignored    |
+
+The Mac sends compact JSON (no insignificant whitespace) and adds `pad` when the plaintext would otherwise be shorter than **320 bytes**, so that it is at least 320 bytes (STATE and PAIR_CONFIRM alike).
+This keeps every ACK smaller than the message it answers (§13.3). Receivers must ignore `pad`, and must accept STATE messages up to the frame size limit.
 
 ACK (agent → Mac), sent in reply to every accepted message (rate-limited to 1/s except for `state_change`/`lock_now`/`test`/`pair_confirm`):
 
@@ -172,16 +176,26 @@ ACK (agent → Mac), sent in reply to every accepted message (rate-limited to 1/
   "ts": 1765894123470,
   "pc": {
     "locked": true,
+    "lock": "locked",
+    "lock_req": { "session": "b3f1c2d4e5a6f708", "seq": 1838 },
     "last_lock_reason": "away",
-    "paused_until": 1765897723456,
     "agent_version": "1.0.0"
   }
 }
 ```
 
-ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce. `last_lock_reason` is `away`, `lock_now`, or `null` (or left out) before the agent has locked.
-`paused_until` (int64, ms since the Unix epoch, > 0) is present only while the PC's user has paused locking (§10.1); a value at or before the Mac's clock means not paused.
-Receivers accept the fields in any order.
+ACKs use the same frame format and key, with the agent's own `sender_id` and a random nonce, and compact JSON.
+
+| Field                 | Type   | Notes                                                                                                                                                            |
+| --------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pc.locked`           | bool   | The PC's session is locked **now**. A lock that is still pending is not locked.                                                                                  |
+| `pc.lock`             | string | Result of the agent's most recent lock (§10.4): `pending`, `locked` or `failed`. Left out before the agent's first lock. A Mac ignores a value it does not know. |
+| `pc.lock_req`         | object | `{"session", "seq"}` of the STATE message that triggered that lock. Present exactly when `lock` is.                                                              |
+| `pc.last_lock_reason` | string | `away` or `lock_now`; `null` or left out before the agent has locked.                                                                                            |
+| `pc.paused_until`     | int64  | ms since the Unix epoch, > 0. Present only while the PC's user has paused locking (§10.1); a value at or before the Mac's clock means not paused.                |
+| `pc.agent_version`    | string | At most 16 characters, so the largest ACK stays within the budget (§13.3).                                                                                       |
+
+Receivers accept the fields in any order. Agents older than `lock` (Windows agent 0.3.0 and earlier) report `locked: true` while a lock is pending; for their ACKs the Mac keeps the earlier rule (§11.3).
 
 ### 8.4 Message types
 
@@ -226,7 +240,7 @@ Each failure class has its own counter, visible in the agent's status window and
 - The agent keeps `current_session`, `last_seq`, `session_first_ts`.
 - Same session: accept only `seq > last_seq`.
 - New session ID: accept only if `ts` is within the skew window **and** `ts ≥ session_first_ts` of the current session. This stops an old session from being replayed to roll back state.
-- State is in memory only. After an agent restart, the first fresh message (by `ts`) establishes the session.
+- The agent persists the guard per paired Mac and restores it on restart; with no stored state the first fresh message (by `ts`) establishes the session. A configuration reload that keeps the key keeps the guard.
 - Pairing: PAIR_CONFIRM goes through a fresh guard for the pending peer. When the pairing completes, that guard becomes the new peer's guard (the next STATE needs a higher `seq` in the same session, or a newer session).
 - Residual risk: a message the attacker captures _and suppresses_ can be delivered late, within the skew window. That can delay a lock by at most the skew window, and only while the attacker blocks the newer messages.
 
@@ -357,6 +371,7 @@ elif away && !disabled && (session, episode) not consumed:
 ```
 
 The caller skips `LockWorkStation()` when the PC is already locked, and for `away` while the PC is paused (§10.1); the trigger is consumed either way.
+A lock skipped because the PC is already locked is reported as `lock: "locked"` for its request (§10.4); one skipped because of the pause gets no result, and the ACK's `paused_until` explains it.
 
 ### 10.3 Re-lock guard
 
@@ -368,9 +383,10 @@ The caller skips `LockWorkStation()` when the PC is already locked, and for `awa
 ### 10.4 Locking and verification
 
 1. Call `LockWorkStation()` (user32). This must happen in the interactive session, which is why the agent is a per-user process, **not** a Windows service (services run in session 0).
-2. Wait up to 3 s for `WTS_SESSION_LOCK` (via `WTSRegisterSessionNotification` / `WM_WTSSESSION_CHANGE`).
-3. If no lock event: turn the display off with `SendMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`, show a toast, write an error log entry, and report `pc.locked = false` in the next ACK. The Mac then shows a warning,
-   except after `away` while the ACK carries a future `paused_until`: then it shows "PC paused until HH:MM" instead.
+   From now on every ACK carries `lock: "pending"` and `lock_req` naming the STATE message (`session`, `seq`) that triggered this lock.
+2. Wait up to 3 s for `WTS_SESSION_LOCK` (via `WTSRegisterSessionNotification` / `WM_WTSSESSION_CHANGE`). On the event, ACKs carry `lock: "locked"`.
+3. If no lock event: turn the display off with `SendMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`, show a toast, write an error log entry, and report `lock: "failed"` (with `locked: false`) in the next ACK. The Mac then shows a warning.
+   The result stays in the ACKs, with the same `lock_req`, until the next lock replaces it. ACKs are only sent in reply, so the result reaches the Mac with the reply to the next message, normally the next heartbeat.
 4. `LockWorkStation` can be blocked by policy (for example `DisableLockWorkstation`). The agent checks this on startup and shows a warning in its status window if locking is disabled.
 
 ## 11. Mac app
@@ -381,6 +397,7 @@ The caller skips `LockWorkStation()` when the PC is already locked, and for `awa
 - `PeerPayload` — `Codable` STATE and ACK payloads.
 - `ReplayGuard` — §8.7.
 - `PeerStateMachine` — flags, episode counter and payload sequence (§6).
+- `LockRequestTracker` — the per-request lock outcome (§11.3).
 - `PeerReceiver` — the §8.6 pipeline with per-class counters (reference for the agent).
 - `LockPolicy` — §10 (reference for the agent).
 - `PairingHandshake` — §9: message encoding and parsing, commitment, transcript, key and code derivation, for both roles.
@@ -389,7 +406,7 @@ The caller skips `LockWorkStation()` when the PC is already locked, and for `awa
 
 ### 11.2 `MacBookLock` (app target)
 
-- `PeerLinkService` — owns one `NWConnection` (UDP) to the paired PC, sends heartbeats and bursts, receives ACKs, tracks status (`Paired`, `PC locked`, `PC did not lock`, `Not responding`), holds the App Nap token, and runs the pairing exchange.
+- `PeerLinkService` — owns one `NWConnection` (UDP) to the paired PC, sends heartbeats and bursts, receives ACKs, tracks status (`Connected`, `Not responding`, `PC paused`, `The PC did not lock`, `The PC did not confirm the lock`), holds the App Nap token, and runs the pairing exchange.
 - Event sources: `LockController` (automatic lock decision, Lock Now, guarding on/off), `NSWorkspace` (`willSleep`, `didWake`, `willPowerOff`), `NWPathMonitor` (heartbeat when the path becomes satisfied).
 - Setting `peerLockEnabled`, default **false** (G8). Turning it off sends `goodbye`, closes the connection and releases the activity token.
 
@@ -398,10 +415,17 @@ The caller skips `LockWorkStation()` when the PC is already locked, and for `awa
 - **Settings → Windows PC:** enable toggle, paired PC (name, address, last ACK, PC lock state), **Pair…**, **Remove**, **Send test** (sends `reason: "test"`; the agent shows a toast and does not lock).
 - **Pairing sheet:** address field, then the comparison code with **Codes match** / **Codes differ**, then the result.
 - **Menu bar menu:** a "Windows PC: …" status line.
+- **Lock outcome.** Each lock request (the `state_change` burst for an automatic lock, or the `lock_now` burst) is tracked on its own:
+  - _pending_ until a result arrives. An ACK's result belongs to the request when its `lock_req` names the request's session and a `seq` at or after the first copy of the burst (the agent may act on any copy).
+  - _confirmed_ on `lock: "locked"`; _failed_ on `lock: "failed"` (notification and "The PC did not lock").
+  - _paused_ when an ACK for the request or a later message carries a future `paused_until` and the request was automatic: the PC skips those (§10.1), so no result will come. Lock Now is not excused by a pause.
+  - _unconfirmed_ when no result arrives within max(10 s, 3 s + heartbeat interval + 2 s) (notification and "The PC did not confirm the lock"). A late result still replaces it.
+  - Failed and unconfirmed stay in the status for 5 minutes, or until an ACK reports `locked: true`.
+  - ACKs without `lock` (agents 0.3.0 and earlier): an ACK for the request or a later message, 3.5–20 s after it, gives _confirmed_ if `locked` is true and _failed_ otherwise.
 
 ### 11.4 Logging
 
-Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state changes, peer status transitions and ACK `pc.locked = false`. Never log keys, codes or frames.
+Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state changes, peer status transitions and every lock outcome except _pending_. Never log keys, codes or frames.
 
 ## 12. Windows agent (`MacBookLockAgent`)
 
@@ -446,6 +470,7 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 - [ ] Decoders fuzzed (`swift test` random-input tests + an equivalent on the agent), including the pairing parser.
 - [ ] No reflection or amplification: replies only to authenticated messages or the accepted pairing exchange, rate-limited, never larger than the request except PAIR_KEY (119 bytes for a 70-byte PAIR_HELLO, at most once per second, only in the window).
+      Budget for ACKs: the largest possible ACK plaintext (every field present and at its longest: 20-digit sequence numbers, 13-digit times, `lock: "pending"`, a 16-character `agent_version`) is 292 bytes, and the Mac pads every STATE and PAIR_CONFIRM to at least 320 (§8.3). Frames add the same 50 bytes to both.
 - [ ] Constant-time tag comparison (provided by CryptoKit / `AesGcm`). Commitment compared with `CryptographicOperations.FixedTimeEquals` on the agent.
 - [ ] Ephemeral private keys and `z` discarded after the attempt; keys zeroed where the runtime allows.
 - [ ] The agent binds its port only while paired or while the pairing window is open.
@@ -457,6 +482,8 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
     Delivered in file order, each to the receiver its `receiver` field names (`state`: paired; `pair_confirm`: pairing in progress); `expect` is `accept` or the §8.6 failure class (`size`, `magic`, `version`, `unknown_type`, `unknown_sender`, `auth`, `schema`, `clock_skew`, `replay`).
   - `handshake`: fixed ephemeral private keys, nonces and IDs → expected PAIR_HELLO, PAIR_KEY, PAIR_REVEAL bytes, transcript hash, shared secret, key and code.
   - `handshake_rejects`: message sequences one side must refuse, with the rejection: wrong size, bad magic or version, wrong type, wrong `pairing_id` or sender, invalid points (off the curve, coordinate ≥ p, wrong prefix, all zeros), bad commitment, and conflicting repeats.
+  - `budget` (§13.3): `smallest_state`, the smallest STATE plaintext the Mac sends (padded to `min_state_plaintext_bytes`), and `largest_ack`, the largest ACK plaintext allowed. Agents check that their own largest ACK is no larger than `min_state_plaintext_bytes`.
+  - The frames include a padded STATE (the agent must accept it) and ACKs with `lock` results.
 - Generated by `Tests/PeerLinkTests/VectorGenerator.swift` (`PEERLINK_WRITE_VECTORS=1 swift test --filter VectorTests`).
 - `PeerLink` tests and the C# agent's tests both consume the same file in CI.
 
@@ -479,6 +506,11 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 | 13  | Clock skew 2 min                                | Agent rejects, shows skew counter                      |
 | 14  | Group policy disables lock                      | Agent warns at startup; ACK `locked: false`; Mac warns |
 | 15  | Fast user switching on PC                       | Only active session's agent responds                   |
+| 16  | Lock Now while the PC is paused                 | PC locks; Mac shows no warning                         |
+| 17  | Walk away while the PC is paused                | PC stays unlocked; Mac: **PC paused until HH:MM**      |
+| 18  | Block the agent's port, then walk away          | Mac: notification and **did not confirm the lock**     |
+| 19  | Walk away with the PC already locked            | Mac shows no warning (`lock: locked`)                  |
+| 20  | Restart the agent, then replay an old STATE     | Agent rejects it (the replay guard was restored)       |
 
 ## 16. Acceptance criteria
 
