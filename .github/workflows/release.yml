@@ -225,7 +225,30 @@ jobs:
           (cd build && shasum -a 256 "$zip" > "$zip.sha256")
           echo "ZIP=$zip" >> "$GITHUB_ENV"
 
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The full notes, written once: the release page and the appcast (which Latest shows)
+          # get the same text. The list of changes is GitHub's generated release notes.
+          if [[ "${NOTARIZED:-}" == "true" ]]; then
+            note="Signed with a Developer ID and notarized by Apple."
+          else
+            note="This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag"
+            note+=$' before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
+          fi
+          requires="Requires a Mac with Apple silicon (M1 or later) and macOS 14 or later."
+          if ! changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body)"; then
+            if [[ "$PUBLISH" == "true" ]]; then exit 1; fi
+            changes="(No list of changes in a dry run without access to generate it.)"
+          fi
+          printf '%s\n\n%s Intel Macs are not supported.\n\n%s\n' "$note" "$requires" "$changes" > build/notes.md
+          cat build/notes.md
+
       - name: Appcast
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # A Sparkle appcast for update checkers such as Latest, which find it through
           # SUFeedURL in Info.plist (releases/latest/download/appcast.xml). The app itself does
@@ -233,6 +256,10 @@ jobs:
           app="build/MacBook Lock.app"
           plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
           base="https://github.com/$GITHUB_REPOSITORY/releases"
+          # The release notes as HTML (GitHub's Markdown renderer), embedded so that update
+          # checkers show them directly instead of loading the release page.
+          notes_html="$(gh api markdown -f mode=gfm -f context="$GITHUB_REPOSITORY" -f text="$(cat build/notes.md)")"
+          notes_html="${notes_html//]]>/]]]]><![CDATA[>}"
           cat > build/appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -245,7 +272,8 @@ jobs:
                 <sparkle:version>$(plist CFBundleVersion)</sparkle:version>
                 <sparkle:shortVersionString>$(plist CFBundleShortVersionString)</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>$(plist LSMinimumSystemVersion)</sparkle:minimumSystemVersion>
-                <sparkle:releaseNotesLink>$base/tag/$TAG</sparkle:releaseNotesLink>
+                <description><![CDATA[$notes_html]]></description>
+                <sparkle:fullReleaseNotesLink>$base/tag/$TAG</sparkle:fullReleaseNotesLink>
                 <enclosure url="$base/download/$TAG/$ZIP" length="$(stat -f%z "build/$ZIP")"
                   type="application/octet-stream"/>
               </item>
@@ -277,21 +305,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "${NOTARIZED:-}" == "true" ]]; then
-            note="Signed with a Developer ID and notarized by Apple."
-          else
-            note="This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag"
-            note+=$' before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
-          fi
           # The appcast goes only with normal releases: Latest should not offer prereleases.
           prerelease=() appcast=(build/appcast.xml)
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease) appcast=(); fi
-          requires="Requires a Mac with Apple silicon (M1 or later) and macOS 14 or later."
-          printf '%s\n\n%s Intel Macs are not supported.\n' "$note" "$requires" > build/notes.md
+          # build/notes.md is complete (Release notes step), so no --generate-notes here.
           # For a tag push the tag exists; for a run from the Actions tab this creates it on
           # the commit that was built. (A tag made with this token does not start the workflow again.)
           gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" ${appcast[@]+"${appcast[@]}"} \
-            --target "$GITHUB_SHA" --title "MacBook Lock $VERSION" --notes-file build/notes.md --generate-notes \
+            --target "$GITHUB_SHA" --title "MacBook Lock $VERSION" --notes-file build/notes.md \
             ${prerelease[@]+"${prerelease[@]}"}
 
       - name: Remove signing keychain
