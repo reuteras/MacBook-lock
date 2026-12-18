@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.openWindow) private var openWindow
 
     @State private var appleOnly = true
+    @State private var showDeviceList = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginItemError: String?
 
@@ -23,6 +24,9 @@ struct SettingsView: View {
                     } else {
                         HStack {
                             Text(settings.deviceName.isEmpty ? "Unnamed device" : settings.deviceName)
+                            Button(showDeviceList ? "Hide List" : "Change…") {
+                                showDeviceList.toggle()
+                            }
                             Button("Forget") {
                                 settings.deviceID = nil
                                 settings.deviceName = ""
@@ -30,16 +34,21 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Text("""
-                    Hold your iPhone or Apple Watch right next to the Mac. It should be at the top \
-                    of the list, with the strongest signal.
-                    """)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Toggle("Show only Apple devices", isOn: $appleOnly)
-                DeviceList(appleOnly: appleOnly)
+                // The list is hidden once a device is chosen: its length changes as devices
+                // come and go, which would move the settings below it while you use them.
+                if settings.deviceID == nil || showDeviceList {
+                    Text("""
+                        Hold your iPhone or Apple Watch right next to the Mac. It should be at the top \
+                        of the list, with the strongest signal.
+                        """)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Toggle("Show only Apple devices", isOn: $appleOnly)
+                    DeviceList(appleOnly: appleOnly)
+                }
             }
+            .onChange(of: settings.deviceID) { _, _ in showDeviceList = false }
 
             Section("When to lock") {
                 LabeledContent("Current signal") {
@@ -266,38 +275,49 @@ private struct DeviceList: View {
 
     var body: some View {
         let devices = bluetooth.nearbyDevices.filter { !appleOnly || $0.isApple }
-        if devices.isEmpty {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text("Looking for devices…").foregroundStyle(.secondary)
-            }
-        } else {
-            ForEach(devices.prefix(12)) { device in
+        // Fixed height, so the sections below stay put however many devices are nearby.
+        ScrollView {
+            if devices.isEmpty {
                 HStack {
-                    Image(systemName: device.id == settings.deviceID ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(device.id == settings.deviceID ? Color.accentColor : Color.secondary)
-                    VStack(alignment: .leading) {
-                        Text(device.displayName)
-                        Text(device.id.uuidString.prefix(8))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        if !device.isApple {
-                            Text("Not an Apple device: easier for others to imitate")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                        }
+                    ProgressView().controlSize(.small)
+                    Text("Looking for devices…").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(devices.prefix(12)) { device in
+                        row(device)
                     }
-                    Spacer()
-                    Text("\(device.rssi) dBm")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Button("Use") {
-                        settings.deviceName = device.name ?? ""
-                        settings.deviceID = device.id
-                    }
-                    .disabled(device.id == settings.deviceID)
                 }
             }
+        }
+        .frame(height: 200)
+    }
+
+    private func row(_ device: BluetoothMonitor.Device) -> some View {
+        HStack {
+            Image(systemName: device.id == settings.deviceID ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(device.id == settings.deviceID ? Color.accentColor : Color.secondary)
+            VStack(alignment: .leading) {
+                Text(device.displayName)
+                Text(device.id.uuidString.prefix(8))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                if !device.isApple {
+                    Text("Not an Apple device: easier for others to imitate")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+            Spacer()
+            Text("\(device.rssi) dBm")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            Button("Use") {
+                settings.deviceName = device.name ?? ""
+                settings.deviceID = device.id
+            }
+            .disabled(device.id == settings.deviceID)
         }
     }
 }
