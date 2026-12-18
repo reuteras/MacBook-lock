@@ -33,6 +33,9 @@
 	<string>MacBook Lock measures the Bluetooth signal of your iPhone or Apple Watch to lock the screen when you walk away.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>With Peer Lock turned on, MacBook Lock tells your paired Windows PC on the local network to lock when it locks this Mac.</string>
+	<!-- Not used by the app: lets update checkers such as Latest find new releases. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/reuteras/MacBook-lock/releases/latest/download/appcast.xml</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 </dict>

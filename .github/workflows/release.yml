@@ -218,6 +218,35 @@ jobs:
           (cd build && shasum -a 256 "$zip" > "$zip.sha256")
           echo "ZIP=$zip" >> "$GITHUB_ENV"
 
+      - name: Appcast
+        run: |
+          # A Sparkle appcast for update checkers such as Latest, which find it through
+          # SUFeedURL in Info.plist (releases/latest/download/appcast.xml). The app itself does
+          # not use Sparkle. Values come from the built app, so they match what is installed.
+          app="build/MacBook Lock.app"
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          cat > build/appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>MacBook Lock</title>
+              <link>$base</link>
+              <item>
+                <title>MacBook Lock $VERSION</title>
+                <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+                <sparkle:version>$(plist CFBundleVersion)</sparkle:version>
+                <sparkle:shortVersionString>$(plist CFBundleShortVersionString)</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>$(plist LSMinimumSystemVersion)</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>$base/tag/$TAG</sparkle:releaseNotesLink>
+                <enclosure url="$base/download/$TAG/$ZIP" length="$(stat -f%z "build/$ZIP")" type="application/octet-stream"/>
+              </item>
+            </channel>
+          </rss>
+          XML
+          xmllint --noout build/appcast.xml
+          cat build/appcast.xml
+
       - name: Check bundle
         run: |
           app="build/MacBook Lock.app"
@@ -230,7 +259,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-dry-run
-          path: build/${{ env.ZIP }}
+          path: |
+            build/${{ env.ZIP }}
+            build/appcast.xml
 
       - name: Publish release
         if: env.PUBLISH == 'true'
@@ -242,13 +273,14 @@ jobs:
           else
             note=$'This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
           fi
-          prerelease=()
-          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          # The appcast goes only with normal releases: Latest should not offer prereleases.
+          prerelease=() appcast=(build/appcast.xml)
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease) appcast=(); fi
           printf '%s\n\nRequires a Mac with Apple silicon (M1 or later) and macOS 14 or later. Intel Macs are not supported.\n' "$note" > build/notes.md
           # For a tag push the tag exists; for a run from the Actions tab this creates it on
           # the commit that was built. (A tag made with this token does not start the workflow again.)
-          gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" --target "$GITHUB_SHA" \
-            --title "MacBook Lock $VERSION" --notes-file build/notes.md --generate-notes \
+          gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" ${appcast[@]+"${appcast[@]}"} \
+            --target "$GITHUB_SHA" --title "MacBook Lock $VERSION" --notes-file build/notes.md --generate-notes \
             ${prerelease[@]+"${prerelease[@]}"}
 
       - name: Remove signing keychain

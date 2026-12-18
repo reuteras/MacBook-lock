@@ -216,6 +216,14 @@ macOS ties these permissions to the build's signature. A Developer ID signature 
 from one version to the next, so after the first Developer ID build (which asks one last
 time) updates keep them. **Open at login** stays on.
 
+### Other update checkers
+
+Each release also has an `appcast.xml`, the update feed format of the Sparkle framework, and
+the app names it in its `Info.plist` (`SUFeedURL`). Apps such as
+[Latest](https://max.codes/latest) use it to show when a new version of MacBook Lock is out.
+MacBook Lock does not use Sparkle itself, so install the update with **Install and Restart**
+in MacBook Lock, not from the other app.
+
 ### Updating by hand
 
 1. Download the new `MacBook-Lock-<version>.zip` from the
