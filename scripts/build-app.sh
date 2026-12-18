@@ -52,6 +52,12 @@ if [[ "$identity" != "-" ]]; then
 fi
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --strict --verbose=2 "$app"
+team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+if [[ "$identity" == "-" ]]; then
+    echo "Signed: ad-hoc"
+else
+    echo "Signed: $identity (team ${team:-unknown})"
+fi
 
 built_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
 built_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"

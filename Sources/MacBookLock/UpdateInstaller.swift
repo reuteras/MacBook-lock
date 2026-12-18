@@ -6,11 +6,16 @@ import Security
 /// Downloads, checks and installs an update.
 ///
 /// The download is checked against the release's SHA-256 file, and the unpacked app must be a
-/// valid, Apple silicon build of this app with the expected version (and, if this copy is
-/// signed with a Developer ID, the same team). A small shell script then waits for the app to
-/// quit, swaps the new app in, removes the quarantine flag and opens it. If anything fails
-/// before the swap, nothing changes.
+/// valid, Apple silicon build of this app with the expected version. If this copy is signed
+/// with a Developer ID, the new one must be signed by the same team, and if that team is
+/// `releaseTeamID`, it must also be a notarized Developer ID build of this app. A small shell
+/// script then waits for the app to quit, swaps the new app in, removes the quarantine flag and
+/// opens it. If anything fails before the swap, nothing changes.
 enum UpdateInstaller {
+    /// The Apple Developer team that signs the release builds. Empty while the releases are
+    /// ad-hoc signed. Set it to the 10-character Team ID before the first Developer ID release.
+    static let releaseTeamID = ""
+
     struct UpdateError: LocalizedError {
         let message: String
         init(_ message: String) { self.message = message }
@@ -93,11 +98,43 @@ enum UpdateInstaller {
         guard status == errSecSuccess else {
             throw UpdateError("The downloaded app's code signature is not valid (error \(status)).")
         }
-        if let currentTeam = teamIdentifier(of: try ownStaticCode()) {
-            let newTeam = teamIdentifier(of: staticCode)
+        let currentTeam = teamIdentifier(of: try ownStaticCode())
+        let newTeam = teamIdentifier(of: staticCode)
+        if let currentTeam {
             guard newTeam == currentTeam else {
                 throw UpdateError("The downloaded app is signed by \(newTeam ?? "no team"), not by \(currentTeam).")
             }
+        } else if let newTeam, !releaseTeamID.isEmpty, newTeam != releaseTeamID {
+            // Moving from an ad-hoc build to a Developer ID build is fine, but only to ours.
+            throw UpdateError("The downloaded app is signed by \(newTeam), not by \(releaseTeamID).")
+        }
+        if let newTeam, newTeam == releaseTeamID, let bundleID = Bundle.main.bundleIdentifier {
+            try checkRelease(staticCode, team: newTeam, bundleID: bundleID)
+        }
+    }
+
+    /// Checks that the app is a notarized Developer ID build of this app by the release team:
+    /// the certificate chain ends at Apple and Apple has notarized this exact build.
+    private static func checkRelease(_ code: SecStaticCode, team: String, bundleID: String) throws {
+        let text = """
+            anchor apple generic \
+            and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
+            and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
+            and certificate leaf[subject.OU] = "\(team)" \
+            and identifier "\(bundleID)" \
+            and notarized
+            """
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
+              let requirement else {
+            throw UpdateError("The release signing requirement could not be built.")
+        }
+        let status = SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement)
+        guard status == errSecSuccess else {
+            throw UpdateError("""
+                The downloaded app is not a notarized Developer ID build by team \(team) \
+                (error \(status)).
+                """)
         }
     }
 
@@ -194,7 +231,8 @@ enum UpdateInstaller {
             exit 1
         fi
 
-        # The same command as in the README: the release builds are not notarized.
+        # The same command as in the README. Needed for ad-hoc signed builds; harmless for
+        # notarized ones.
         xattr -dr com.apple.quarantine "$target"
         note "installed version $version at $target; opening it"
         open "$target" || note "could not open $target; open it by hand"
