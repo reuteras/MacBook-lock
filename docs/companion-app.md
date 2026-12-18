@@ -265,7 +265,7 @@ iOS/                       Xcode project: iPhone app and watch app
 - **I2:** only devices signed in to the Mac's Apple Account can read status or send commands (CloudKit private database).
 - **I3:** a lock request is carried out at most once, and only within 60 s of its creation (§8.3).
 
-### 13.2 Threats
+### 13.2 Threat model
 
 | Threat                                                  | Mitigation                                                            | Residual                                                       |
 | ------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------- |
