@@ -349,7 +349,7 @@ Without signing secrets the release is ad-hoc signed. To sign it with a Develope
 Apple notarize it (needs a paid Apple Developer Program membership):
 
 1. In Xcode (**Settings › Accounts › Manage Certificates**) or on the Apple Developer
-   website, create a **Developer ID Application** certificate. Only the Account Holder can.
+   site, create a **Developer ID Application** certificate. Only the Account Holder can.
    Export it from Keychain Access as a `.p12` file with a password.
 2. In App Store Connect, under **Users and Access › Integrations › App Store Connect API**,
    create a key with the **Developer** role and download `AuthKey_<key ID>.p8`. It can be

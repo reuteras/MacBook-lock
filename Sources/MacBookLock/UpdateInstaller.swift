@@ -125,8 +125,8 @@ enum UpdateInstaller {
             and notarized
             """
         var requirement: SecRequirement?
-        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
-              let requirement else {
+        let created = SecRequirementCreateWithString(text as CFString, [], &requirement)
+        guard created == errSecSuccess, let requirement else {
             throw UpdateError("The release signing requirement could not be built.")
         }
         let status = SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement)
