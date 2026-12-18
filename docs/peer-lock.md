@@ -470,7 +470,7 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 - [ ] Decoders fuzzed (`swift test` random-input tests + an equivalent on the agent), including the pairing parser.
 - [ ] No reflection or amplification: replies only to authenticated messages or the accepted pairing exchange, rate-limited, never larger than the request except PAIR_KEY (119 bytes for a 70-byte PAIR_HELLO, at most once per second, only in the window).
-  Budget for ACKs: the largest possible ACK plaintext (every field present and at its longest: 20-digit sequence numbers, 13-digit times, `lock: "pending"`, a 16-character `agent_version`) is 292 bytes, and the Mac pads every STATE and PAIR_CONFIRM to at least 320 (§8.3). Frames add the same 50 bytes to both.
+      Budget for ACKs: the largest possible ACK plaintext (every field present and at its longest: 20-digit sequence numbers, 13-digit times, `lock: "pending"`, a 16-character `agent_version`) is 292 bytes, and the Mac pads every STATE and PAIR_CONFIRM to at least 320 (§8.3). Frames add the same 50 bytes to both.
 - [ ] Constant-time tag comparison (provided by CryptoKit / `AesGcm`). Commitment compared with `CryptographicOperations.FixedTimeEquals` on the agent.
 - [ ] Ephemeral private keys and `z` discarded after the attempt; keys zeroed where the runtime allows.
 - [ ] The agent binds its port only while paired or while the pairing window is open.
