@@ -1,3 +1,4 @@
+---
 name: Release
 
 # Builds the app (Apple silicon) and publishes it as a GitHub release. Two ways to start it:
@@ -22,7 +23,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      # checkov:skip=CKV_GHA_7:The inputs only set the version number, after a strict format check. The source is always the head of main.
+      # checkov:skip=CKV_GHA_7:The inputs only set a strictly checked version number. The source is the head of main.
       bump_type:
         description: "Next version after the newest release tag (ignored if a version is given below)"
         required: true
@@ -73,7 +74,8 @@ jobs:
             if [[ -z "$INPUT_VERSION" ]]; then
               # The newest release tag (vX.Y.Z, prereleases ignored), bumped as asked.
               latest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
-                | sed -n 's|^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+                | sed -n 's|^refs/tags/v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$|\1|p' \
+                | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
               IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
               case "$INPUT_BUMP_TYPE" in
                 major) INPUT_VERSION="$((major + 1)).0.0" ;;
@@ -131,7 +133,8 @@ jobs:
             echo "::notice::No signing secrets: the release is ad-hoc signed."
             echo "SIGNED=false" >> "$GITHUB_ENV"
           elif (( ${#missing[@]} > 0 )); then
-            echo "::error::Signing secrets missing: ${missing[*]}. Add them, or remove all of them for an ad-hoc release."
+            echo "::error::Signing secrets missing: ${missing[*]}." \
+              "Add them, or remove all of them for an ad-hoc release."
             exit 1
           else
             echo "SIGNED=true" >> "$GITHUB_ENV"
@@ -186,7 +189,10 @@ jobs:
           status="$(plutil -extract status raw - <<< "$result" 2>/dev/null)" || status="no result"
           if [[ "$status" != "Accepted" ]]; then
             id="$(plutil -extract id raw - <<< "$result" 2>/dev/null)" || id=""
-            [[ -n "$id" ]] && xcrun notarytool log "$id" --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" || true
+            if [[ -n "$id" ]]; then
+              xcrun notarytool log "$id" \
+                --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" || true
+            fi
             echo "::error::Notarization status: $status"
             exit 1
           fi
@@ -200,7 +206,8 @@ jobs:
           app="build/MacBook Lock.app"
           # The Team ID the app's updater trusts must be the one that signed this build, or
           # installed copies would refuse the next update.
-          expected="$(sed -n 's/.*static let releaseTeamID = "\(.*\)".*/\1/p' Sources/MacBookLock/UpdateInstaller.swift)"
+          expected="$(sed -n 's/.*static let releaseTeamID = "\(.*\)".*/\1/p' \
+            Sources/MacBookLock/UpdateInstaller.swift)"
           team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
           echo "Signed by team $team; the app expects ${expected:-no team}."
           if [[ -z "$expected" || "$team" != "$expected" ]]; then
@@ -239,7 +246,8 @@ jobs:
                 <sparkle:shortVersionString>$(plist CFBundleShortVersionString)</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>$(plist LSMinimumSystemVersion)</sparkle:minimumSystemVersion>
                 <sparkle:releaseNotesLink>$base/tag/$TAG</sparkle:releaseNotesLink>
-                <enclosure url="$base/download/$TAG/$ZIP" length="$(stat -f%z "build/$ZIP")" type="application/octet-stream"/>
+                <enclosure url="$base/download/$TAG/$ZIP" length="$(stat -f%z "build/$ZIP")"
+                  type="application/octet-stream"/>
               </item>
             </channel>
           </rss>
@@ -252,7 +260,8 @@ jobs:
           app="build/MacBook Lock.app"
           test "$(lipo -archs "$app/Contents/MacOS/MacBookLock")" = "arm64"
           test -f "$app/Contents/Resources/AppIcon.icns"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          plist="$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$VERSION"
 
       - name: Upload dry-run build
         if: env.PUBLISH != 'true'
@@ -271,12 +280,14 @@ jobs:
           if [[ "${NOTARIZED:-}" == "true" ]]; then
             note="Signed with a Developer ID and notarized by Apple."
           else
-            note=$'This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
+            note="This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag"
+            note+=$' before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
           fi
           # The appcast goes only with normal releases: Latest should not offer prereleases.
           prerelease=() appcast=(build/appcast.xml)
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease) appcast=(); fi
-          printf '%s\n\nRequires a Mac with Apple silicon (M1 or later) and macOS 14 or later. Intel Macs are not supported.\n' "$note" > build/notes.md
+          requires="Requires a Mac with Apple silicon (M1 or later) and macOS 14 or later."
+          printf '%s\n\n%s Intel Macs are not supported.\n' "$note" "$requires" > build/notes.md
           # For a tag push the tag exists; for a run from the Actions tab this creates it on
           # the commit that was built. (A tag made with this token does not start the workflow again.)
           gh release create "$TAG" "build/$ZIP" "build/$ZIP.sha256" ${appcast[@]+"${appcast[@]}"} \

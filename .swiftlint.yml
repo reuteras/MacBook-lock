@@ -1,3 +1,4 @@
+---
 # SwiftLint configuration. Run locally with `swiftlint lint --strict`.
 included:
   - Package.swift
