@@ -47,8 +47,9 @@ page.
 
 1. Download `MacBook-Lock-<version>.zip` and unzip it.
 2. Move **MacBook Lock** to Applications.
-3. The release builds are not notarized by Apple, so macOS refuses to open them until you
-   remove the quarantine flag. Run this once:
+3. Check the release notes. If they say **Signed with a Developer ID and notarized by Apple**,
+   skip this step. Otherwise the build is ad-hoc signed, and macOS refuses to open it until
+   you remove the quarantine flag. Run this once:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
@@ -148,14 +149,17 @@ How it behaves:
   ask right after the update, while you are at the Mac, instead of when the first real alert
   has to go out. If Pushover cannot be reached, or an alert could not be sent, the menu and
   Settings show a warning until one gets through (**Send test** in Settings checks it).
-- With Little Snitch you can also stop it asking after every update: in the rules for MacBook
-  Lock, set **Require** to **Path (No Identity Check)**, and limit the rules to
-  `api.pushover.net`, `api.github.com` and `github.com`.
+- Builds signed with a Developer ID keep the same identity from one version to the next, so a
+  firewall should stop asking after every update. With ad-hoc signed builds in Little Snitch,
+  you can stop it asking by setting **Require** to **Path (No Identity Check)** in the rules
+  for MacBook Lock, and limiting the rules to `api.pushover.net`, `api.github.com` and
+  `github.com`. Change it back to the default identity check once you run a signed build.
 - **Priority** chooses Quiet (no sound), Normal or High (sounds even during quiet hours set in
   the Pushover app).
 - The keys are stored in your login keychain, not in the preferences file. The app reads them
-  once at launch. The release builds are not signed with a Developer ID, so after installing a
-  new version macOS may ask once whether MacBook Lock may use them: choose **Always Allow**.
+  once at launch. With an ad-hoc signed build, macOS may ask once after every new version
+  whether MacBook Lock may use them: choose **Always Allow**. With a Developer ID build it asks
+  once more, when you move from an ad-hoc build, and then not again.
 
 ## Updates
 
@@ -190,22 +194,27 @@ What **Install and Restart** does:
 2. Unpacks it and checks the app inside: valid code signature, bundle identifier
    `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build. If your
    installed copy is signed with a Developer ID, the new one must be signed by the same team.
+   If that is the release team, the new one must also be a Developer ID build notarized by
+   Apple. An ad-hoc signed copy accepts a Developer ID build only from the release team.
 3. Quits MacBook Lock. A small helper script then replaces the app where it is installed
    (normally `/Applications/MacBook Lock.app`), runs the same
-   `xattr -dr com.apple.quarantine` command as in [Install](#install) on it, and opens the
-   new version.
+   `xattr -dr com.apple.quarantine` command as in [Install](#install) on it (needed for
+   ad-hoc signed builds, harmless for notarized ones), and opens the new version.
 
 If a step fails, the installed version is left as it was and you see why. If replacing the
 app fails half way, the script puts the old version back. Every step is written to the
 [log](#log-and-notifications). The update can only be installed if your user account may
 write to the folder the app is in. If it may not, update by hand.
 
-The release builds are ad-hoc signed, so the checks prove that the download is complete and
-came from this repository's releases page over HTTPS. They cannot prove who built it the way a
-Developer ID signature would.
+For an ad-hoc signed build the checks prove that the download is complete and came from this
+repository's releases page over HTTPS, but not who built it. Once you run a Developer ID build,
+they also prove that the update was signed by the release team and notarized by Apple.
 
-After an update macOS may ask again for Bluetooth access, and once whether MacBook Lock may
-use the Pushover keys in the keychain: choose **Always Allow**. **Open at login** stays on.
+With ad-hoc signed builds, macOS may ask again for Bluetooth access after every update, and
+once whether MacBook Lock may use the Pushover keys in the keychain: choose **Always Allow**.
+macOS ties these permissions to the build's signature. A Developer ID signature stays the same
+from one version to the next, so after the first Developer ID build (which asks one last
+time) updates keep them. **Open at login** stays on.
 
 ### Updating by hand
 
@@ -220,7 +229,7 @@ use the Pushover keys in the keychain: choose **Always Allow**. **Open at login*
    mv ~/Downloads/"MacBook Lock.app" /Applications/
    ```
 
-4. Remove the quarantine flag again. This is needed after every manual update:
+4. For an ad-hoc signed build (see [Install](#install)), remove the quarantine flag again:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
@@ -332,9 +341,42 @@ GitHub release with a ZIP file and its SHA-256. Start it either way:
 The version number lives only in the Git tags: the workflow writes it into the built app's
 `Info.plist`, and `Resources/Info.plist` keeps the placeholder `0.0.0`. Nothing has to be
 bumped by hand before a release. Tags with a hyphen (for example `v0.2.0-beta.1`) become
-prereleases. The app is ad-hoc
-signed unless you add a Developer ID certificate and notarization credentials as repository
-secrets; the list is at the top of `.github/workflows/release.yml`.
+prereleases.
+
+### Signing with a Developer ID
+
+Without signing secrets the release is ad-hoc signed. To sign it with a Developer ID and have
+Apple notarize it (needs a paid Apple Developer Program membership):
+
+1. In Xcode (**Settings › Accounts › Manage Certificates**) or on the Apple Developer
+   site, create a **Developer ID Application** certificate. Only the Account Holder can.
+   Export it from Keychain Access as a `.p12` file with a password.
+2. In App Store Connect, under **Users and Access › Integrations › App Store Connect API**,
+   create a key with the **Developer** role and download `AuthKey_<key ID>.p8`. It can be
+   downloaded only once. Note the key ID and the issuer ID.
+3. Set `releaseTeamID` in `Sources/MacBookLock/UpdateInstaller.swift` to your 10-character
+   Team ID (shown in the certificate's name) and merge that change.
+4. Add the repository secrets (**Settings › Secrets and variables › Actions**):
+
+   | Secret                       | Value                                          |
+   | ---------------------------- | ---------------------------------------------- |
+   | `MACOS_CERTIFICATE`          | the `.p12` file, base64 encoded                |
+   | `MACOS_CERTIFICATE_PASSWORD` | the `.p12` password                            |
+   | `MACOS_SIGNING_IDENTITY`     | `Developer ID Application: Your Name (TEAMID)` |
+   | `NOTARY_KEY`                 | the `.p8` file, base64 encoded                 |
+   | `NOTARY_KEY_ID`              | the key ID                                     |
+   | `NOTARY_ISSUER_ID`           | the issuer ID                                  |
+
+   To copy a file base64 encoded, run `base64 -i certificate.p12 | pbcopy` (or the `.p8`
+   file) and paste it as the secret's value.
+
+   Then delete the local `.p12` and `.p8` files, or keep them only in a password manager.
+
+The workflow needs all six secrets: with only some of them, the release fails instead of
+publishing a half-signed build. It also fails if the build's Team ID differs from
+`releaseTeamID`, since installed copies would then refuse the next update. Before
+publishing, it checks the signature, the stapled notarization ticket and Gatekeeper's
+verdict (`spctl`).
 
 ## Project layout
 
