@@ -2,7 +2,7 @@
 
 |            |                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| Status     | Draft v1 — design only, nothing implemented. Work starts when the Apple Developer Program membership is approved.     |
+| Status     | Draft v1 — `CompanionLink` implemented; the rest waits for the Apple Developer Program membership.                    |
 | Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                     |
 | Components | `CompanionLink` (Swift, shared, next to `ProximityCore` and `PeerLink`), `MacBookLock` (macOS app), `MacBookLock iOS` |
 | Date       | 2026-12-18                                                                                                            |
@@ -171,10 +171,10 @@ There is no "unlock" or other action field: the record type itself means "lock".
 
 The Mac handles a `LockCommand` only if **all** of these hold, checked in order. A command that fails is deleted and reported in `last_command_result`:
 
-1. `schema` is a version it knows (else `rejected`).
-2. `mac_id` equals its own `mac_id` (else ignored and **not** deleted: it belongs to another Mac).
-3. The server `creationDate` is at most **60 s** before the Mac's current time, allowing 30 s of clock skew in the other direction (else `expired`). This is what stops a request queued while the Mac slept from locking it hours later.
-4. The command ID has not been handled before (the last 100 IDs are kept; else ignored).
+1. `mac_id` equals its own `mac_id` (else ignored and **not** deleted: it belongs to another Mac, which may run a newer version).
+2. The command ID has not been handled before (the last 100 IDs are kept; else deleted without reporting, so a re-delivered command never overwrites the result already reported for it).
+3. `schema` is a version it knows (else `rejected`).
+4. The server `creationDate` is at most **60 s** before the Mac's current time, allowing 30 s of clock skew in the other direction (else `expired`). This is what stops a request queued while the Mac slept from locking it hours later.
 5. No remote lock was carried out in the last 10 s (else `rate_limited`).
 
 Expired commands left by other paths (for example a companion that crashed) are deleted by the Mac when it sees them, and by the companion after 10 minutes.
@@ -201,7 +201,7 @@ Both are `AppShortcut`s ("Lock my Mac with MacBook Lock", "Is my Mac locked"), a
 - `CompanionStatus`, `LockCommandRecord` — `Codable` models of §8 with field-name mapping, independent of CloudKit so they can be tested on Linux.
 - `CommandValidator` — §8.3, with the clock, handled-ID set and rate limit injected.
 - `StatusFreshness` — §7.3.
-- `StatusPresenter` — the table in §7.2 as data (main line, detail line, icon), used by the iPhone app, the watch app and the App Intents so they all say the same thing.
+- `StatusPresenter` — the table in §7.2 as data (main line, detail line, icon), plus the answer to one lock request (§6.1), used by the iPhone app, the watch app and the App Intents so they all say the same thing.
 
 CloudKit calls stay in the app targets; `CompanionLink` does not import CloudKit.
 
@@ -302,7 +302,7 @@ iOS/                       Xcode project: iPhone app and watch app
 
 ## 15. Rollout
 
-1. `CompanionLink` target, models, validator, presenter and tests (can start before the developer account is approved).
+1. `CompanionLink` target, models, validator, presenter and tests (can start before the developer account is approved). **Done.**
 2. Mac: provisioning profile in the build, `CompanionService`, settings section (behind the off-by-default toggle).
 3. iPhone app and App Intents, TestFlight.
 4. Watch app.
