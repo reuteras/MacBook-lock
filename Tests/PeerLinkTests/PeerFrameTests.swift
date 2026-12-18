@@ -75,12 +75,8 @@ final class PeerFrameTests: XCTestCase {
     /// rejected without crashing, and never accepted.
     func testRandomInputIsRejected() throws {
         var receiver = PeerReceiver(senderID: sender, key: key)
-        var machine = PeerStateMachine()
         let now: Int64 = 1_765_894_125_000
-        let valid = [UInt8](try PeerFrame.seal(
-            type: .state, senderID: sender,
-            payload: try PeerJSON.encode(machine.nextPayload(reason: .heartbeat, nowMs: now)), key: key
-        ))
+        let valid = try validFrame(nowMs: now)
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<20_000 {
             var bytes: [UInt8]
@@ -100,15 +96,20 @@ final class PeerFrameTests: XCTestCase {
         XCTAssertNoThrow(try receiver.receive(Data(valid), nowMs: now))
     }
 
+    /// A valid heartbeat frame from `sender`, as bytes.
+    private func validFrame(nowMs: Int64) throws -> [UInt8] {
+        var machine = PeerStateMachine()
+        return [UInt8](try PeerFrame.seal(
+            type: .state, senderID: sender,
+            payload: try PeerJSON.encode(machine.nextPayload(reason: .heartbeat, nowMs: nowMs)), key: key
+        ))
+    }
+
     /// Every byte of a frame is authenticated: any other value at any position is rejected.
     func testEveryChangedByteIsRejected() throws {
         var receiver = PeerReceiver(senderID: sender, key: key)
-        var machine = PeerStateMachine()
         let now: Int64 = 1_765_894_125_000
-        let valid = [UInt8](try PeerFrame.seal(
-            type: .state, senderID: sender,
-            payload: try PeerJSON.encode(machine.nextPayload(reason: .heartbeat, nowMs: now)), key: key
-        ))
+        let valid = try validFrame(nowMs: now)
         for index in valid.indices {
             for change in UInt8(1)...UInt8(255) {
                 var bytes = valid
