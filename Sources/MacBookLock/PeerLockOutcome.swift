@@ -10,7 +10,9 @@ extension PeerLinkService {
         case .pending:
             return
         case .confirmed:
-            AppLog.info("Peer Lock: the PC confirmed that it locked")
+            AppLog.info(lockProblemAt == nil
+                ? "Peer Lock: the PC confirmed that it locked"
+                : "Peer Lock: the PC reports that it locked after all")
             lockProblemAt = nil
         case .paused:
             AppLog.info("Peer Lock: the PC did not lock because it is paused")

@@ -46,8 +46,26 @@ final class LockRequestTrackerTests: XCTestCase {
     func testFailedIsReported() {
         var tracker = tracker()
         XCTAssertEqual(tracker.received(ack(seq: 12, lock: .failed, requestSeq: 10), nowMs: start + 4_000), .failed)
-        // Final: a later "locked" for the same request does not change it.
-        XCTAssertNil(tracker.received(ack(seq: 13, locked: true, lock: .locked, requestSeq: 10), nowMs: start + 9_000))
+        XCTAssertNil(tracker.received(ack(seq: 13, lock: .failed, requestSeq: 10), nowMs: start + 9_000), "once")
+    }
+
+    func testLateLockReplacesFailed() {
+        var tracker = tracker()
+        _ = tracker.received(ack(seq: 12, lock: .failed, requestSeq: 10), nowMs: start + 4_000)
+        // The lock event arrived after all (agent: within 60 s), same lock_req.
+        XCTAssertEqual(
+            tracker.received(ack(seq: 20, locked: true, lock: .locked, requestSeq: 10), nowMs: start + 40_000),
+            .confirmed
+        )
+    }
+
+    func testOnlyTheAgentsResultChangesAFailure() {
+        var tracker = tracker()
+        _ = tracker.received(ack(seq: 12, lock: .failed, requestSeq: 10), nowMs: start + 4_000)
+        // No lock result (legacy rule) or a pause does not turn a failure into something else.
+        XCTAssertNil(tracker.received(ack(seq: 13, locked: true), nowMs: start + 5_000))
+        XCTAssertNil(tracker.received(ack(seq: 14, pausedUntil: start + 3_600_000), nowMs: start + 6_000))
+        XCTAssertNil(tracker.received(ack(seq: 15, locked: true, lock: .locked, requestSeq: 4), nowMs: start + 7_000))
         XCTAssertEqual(tracker.outcome, .failed)
     }
 

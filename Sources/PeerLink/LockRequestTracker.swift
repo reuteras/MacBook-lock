@@ -12,7 +12,9 @@ public struct LockRequestTracker: Sendable {
         case pending
         /// The agent reported `lock: locked` for this request.
         case confirmed
-        /// The agent reported `lock: failed` for this request.
+        /// The agent reported `lock: failed` for this request. The agent changes that to
+        /// `locked` if the lock event still arrives within 60 s (spec §10.4), which then
+        /// replaces it with ``confirmed``.
         case failed
         /// An automatic lock the PC skipped because its user paused locking (spec §10.2).
         case paused(untilMs: Int64)
@@ -55,7 +57,7 @@ public struct LockRequestTracker: Sendable {
 
     /// Applies an accepted ACK. Returns the new outcome if it changed.
     public mutating func received(_ ack: AckPayload, nowMs: Int64) -> Outcome? {
-        guard let request, outcome == .pending || outcome == .unconfirmed else { return nil }
+        guard let request, outcome == .pending || outcome == .unconfirmed || outcome == .failed else { return nil }
         let status = ack.pcStatus
         let next: Outcome?
         if let result = status.lockResult, let lockRequest = status.lockRequest,
@@ -65,6 +67,9 @@ public struct LockRequestTracker: Sendable {
             case .locked: next = .confirmed
             case .failed: next = .failed
             }
+        } else if outcome == .failed {
+            // Only the agent's own result for this request can change a failure.
+            next = nil
         } else if ack.ackSeq >= request.firstSeq, !request.isLockNow, status.isPaused(nowMs: nowMs),
             let until = status.pausedUntil {
             // A paused PC skips automatic locks, so no result for this request will come.
