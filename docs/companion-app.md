@@ -260,7 +260,9 @@ CloudKit calls stay in the app targets; `CompanionLink` does not import CloudKit
 
 ### 11.4 Signing and entitlements
 
-The Mac app needs the iCloud (CloudKit) capability, the container above and `aps-environment` (for the subscription's silent pushes). A Developer ID app may use CloudKit, but needs a **provisioning profile** embedded in the app bundle. `scripts/build-app.sh` and the release workflow get a step that embeds the profile (stored as a repository secret, like the signing certificate) before signing. Ad-hoc builds from source cannot use CloudKit: the companion section in Settings says so and the feature stays off.
+The Mac app needs the iCloud (CloudKit) capability, the container above and `aps-environment` (for the subscription's silent pushes). A Developer ID app may use CloudKit, but needs a **provisioning profile** embedded in the app bundle.
+`scripts/build-app.sh` and the release workflow get a step that embeds the profile (stored as a repository secret, like the signing certificate) before signing.
+Ad-hoc builds from source cannot use CloudKit: the companion section in Settings says so and the feature stays off.
 
 ### 11.5 Logging
 
