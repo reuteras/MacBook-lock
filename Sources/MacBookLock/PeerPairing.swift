@@ -167,7 +167,7 @@ extension PeerLinkService {
         let payload = machine.nextPayload(reason: .pairConfirm, nowMs: Self.nowMs(), peerName: macName)
         do {
             let frame = try PeerFrame.seal(
-                type: .pairConfirm, senderID: settings.peerMacID, payload: try PeerJSON.encode(payload), key: result.key
+                type: .pairConfirm, senderID: settings.peerMacID, payload: try payload.encodedPadded(), key: result.key
             )
             pairingSession?.confirmSeqs.insert(payload.seq)
             session.channel.send(frame)

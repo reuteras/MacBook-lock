@@ -162,6 +162,13 @@ enum VectorGenerator {
             )
         )
         try sealed(
+            "session B seq 3, padded to the minimum size (receivers ignore pad)", expect: "accept",
+            payload: String(decoding: try StatePayload(
+                session: sessionB, seq: 3, timestamp: nowMs, state: PeerFlags(), reason: .heartbeat,
+                episode: 4_294_967_295, intervalMs: 5_000
+            ).encodedPadded(), as: UTF8.self)
+        )
+        try sealed(
             "ACK from agent", expect: "accept", type: .ack, sender: agentID,
             payload: #"{"v":1,"ack_session":"0a1b2c3d4e5f6071","ack_seq":2,"ts":1765894125014,"#
                 + #""pc":{"locked":true,"last_lock_reason":"lock_now","agent_version":"1.0.0"}}"#,
@@ -172,6 +179,22 @@ enum VectorGenerator {
             payload: #"{"v":1,"ack_session":"0a1b2c3d4e5f6071","ack_seq":2,"ts":1765894125020,"#
                 + #""pc":{"locked":false,"last_lock_reason":"away","paused_until":1765897725020,"#
                 + #""agent_version":"1.0.0"}}"#,
+            direction: "to_mac"
+        )
+        try sealed(
+            "ACK with a lock result: locked, for the lock_now at session B seq 2", expect: "accept",
+            type: .ack, sender: agentID,
+            payload: #"{"v":1,"ack_session":"0a1b2c3d4e5f6071","ack_seq":3,"ts":1765894125030,"#
+                + #""pc":{"locked":true,"lock":"locked","lock_req":{"session":"0a1b2c3d4e5f6071","seq":2},"#
+                + #""last_lock_reason":"lock_now","agent_version":"1.0.0"}}"#,
+            direction: "to_mac"
+        )
+        try sealed(
+            "ACK with a lock result: failed, for the lock_now at session B seq 2", expect: "accept",
+            type: .ack, sender: agentID,
+            payload: #"{"v":1,"ack_session":"0a1b2c3d4e5f6071","ack_seq":3,"ts":1765894125040,"#
+                + #""pc":{"locked":false,"lock":"failed","lock_req":{"session":"0a1b2c3d4e5f6071","seq":2},"#
+                + #""last_lock_reason":"lock_now","agent_version":"1.0.0"}}"#,
             direction: "to_mac"
         )
 
@@ -188,7 +211,11 @@ enum VectorGenerator {
                 "Handshake rejects: give 'messages' in order to one fresh side built from the handshake inputs.",
                 "Agent: a message whose byte 5 is 0x12 goes to the PAIR_REVEAL step, any other to PAIR_HELLO.",
                 "Mac: it has sent hello_hex; every message goes to the PAIR_KEY step.",
-                "All but the last message must be accepted; the last gives expect ('accept' or a rejection)."
+                "All but the last message must be accepted; the last gives expect ('accept' or a rejection).",
+                "Budget (13.3): smallest_state is the smallest STATE plaintext the Mac sends (padded to",
+                "min_state_plaintext_bytes); largest_ack is the largest ACK plaintext allowed (every field at its",
+                "longest, agent_version max_agent_version_length characters). largest_ack must not exceed",
+                "smallest_state, and an agent's own largest ACK must not exceed min_state_plaintext_bytes."
             ],
             keyHex: keyHex,
             senderId: senderID,
@@ -196,7 +223,25 @@ enum VectorGenerator {
             skewWindowMs: PeerTiming.defaultSkewWindowMs,
             frames: frames,
             handshake: try HandshakeVectors.make(),
-            handshakeRejects: try HandshakeVectors.rejects()
+            handshakeRejects: try HandshakeVectors.rejects(),
+            budget: try budget()
+        )
+    }
+
+    /// The size rule of spec §13.3, with the two payloads at its edges.
+    static func budget() throws -> BudgetVector {
+        let smallest = try StatePayload(
+            session: sessionB, seq: 1, timestamp: nowMs, state: PeerFlags(), reason: .goodbye,
+            episode: 0, intervalMs: PeerTiming.heartbeatIntervalRangeMs.lowerBound
+        ).encodedPadded()
+        let largest = try PeerJSON.encode(AckPayload.largest)
+        return BudgetVector(
+            minStatePlaintextBytes: StatePayload.minPlaintextSize,
+            maxAgentVersionLength: AckPayload.maxAgentVersionLength,
+            smallestState: String(decoding: smallest, as: UTF8.self),
+            smallestStateBytes: smallest.count,
+            largestAck: String(decoding: largest, as: UTF8.self),
+            largestAckBytes: largest.count
         )
     }
 
