@@ -11,7 +11,7 @@
 
 ## 1. Summary
 
-MacBook Lock runs on the Mac and locks it when the user's iPhone or Apple Watch moves away. The companion app adds the other direction: from the iPhone, the Apple Watch, a widget, Control Center or Siri the user can
+MacBook Lock runs on the Mac and locks it when the user's iPhone or Apple Watch moves away. The companion app adds the other direction: from the iPhone, the Apple Watch, Siri, Shortcuts or the Action button the user can
 
 1. **see the Mac's status:** locked or unlocked, whether automatic locking is on, whether the device is near, and the last lock and its reason, and
 2. **lock the Mac now.**
@@ -23,21 +23,21 @@ The companion app never unlocks the Mac and cannot stop it from locking.
 ## 2. Goals
 
 - G1. Lock from anywhere: a lock request reaches a Mac that is awake and online, and the Mac locks, typically within 5 s.
-- G2. Status from anywhere: the phone, the watch and the widgets show the Mac's last known state **and how old it is**. They never show stale data as current.
+- G2. Status from anywhere: the phone and the watch show the Mac's last known state **and how old it is**. They never show stale data as current.
 - G3. The user sees whether a lock request worked: the Mac reports the result of its existing "is the screen really locked?" check, and the app shows **Locked** only after that confirmation.
 - G4. Lock only. No message can unlock the Mac, pause automatic locking, turn off the emergency override or change settings (§3).
 - G5. No infrastructure of our own: CloudKit private database only. No APNs key, no server, no third-party service.
 - G6. Only devices on the user's Apple Account can read status or send commands. Status fields are stored as CloudKit encrypted values.
 - G7. The companion feature is **off by default** in the Mac app. Until the user turns it on, the Mac makes no CloudKit calls.
 - G8. Record formats, command validation and status rules live in the `CompanionLink` target and are tested with `swift test` on macOS and Linux in CI, the same way as `ProximityCore` and `PeerLink`.
-- G9. Widgets everywhere it makes sense: Home Screen, Lock Screen, StandBy, Control Center, and the Apple Watch Smart Stack and watch faces (§9).
 
 ## 3. Non-goals
 
 - Unlocking the Mac, from any device, in any version.
 - Changing settings, pausing or resuming automatic locking from the phone (may come later as a separate spec; it weakens G4).
+- Widgets, Control Center controls and watch complications. They can refresh only a limited number of times a day, and the status changes and the lock confirmation they would show arrive too late for a glance to be trustworthy. Opening the app, or asking Siri, fetches the status on demand instead.
 - Live Activities. Updating them remotely needs an APNs key and a server that sends pushes (conflicts with G5).
-- Bluetooth between the phone and the Mac for commands. The Mac already uses Bluetooth to measure distance; a second, direct channel can be added later if CloudKit latency turns out to be a problem (§16).
+- Bluetooth between the phone and the Mac for commands. The Mac already uses Bluetooth to measure distance; a second, direct channel can be added later if CloudKit latency turns out to be a problem (§15).
 - Talking to the Windows PC. The PC is reached only through the Mac, as today (§6.3).
 - Android, or iCloud accounts other than the one the Mac is signed in to.
 - An iPad-specific design. The iPhone app runs on iPad as is.
@@ -47,7 +47,7 @@ The companion app never unlocks the Mac and cannot stop it from locking.
 | Term          | Meaning                                                                                       |
 | ------------- | --------------------------------------------------------------------------------------------- |
 | Mac           | MacBook Lock app with the companion feature on                                                |
-| Companion     | The iPhone app, its Apple Watch app, their widgets, controls and App Intents                  |
+| Companion     | The iPhone app, its Apple Watch app and their App Intents                                     |
 | Container     | CloudKit container `iCloud.io.github.reuteras.MacBookLock`, shared by the Mac and companion   |
 | Zone          | Custom record zone `MacBookLock` in the user's private database                               |
 | `mac_id`      | Random UUID of one MacBook Lock install, created once and kept; the name of its status record |
@@ -55,20 +55,19 @@ The companion app never unlocks the Mac and cannot stop it from locking.
 | Command       | One `LockCommand` record, written by the companion, read and deleted by the Mac               |
 | Heartbeat     | A status write with no state change, so the companion can tell an awake Mac from a silent one |
 | Stale         | A status older than the staleness limit (§7.3); shown as "last seen …", never as current      |
-| App Group     | `group.io.github.reuteras.MacBookLock`, shared by the iOS app, the watch app and the widgets  |
 
 ## 5. Architecture
 
 ```text
- ┌────────────── Mac (user session) ──────────────┐                 ┌────────────── iPhone ──────────────────┐
- │ LockController ─► CompanionService ─► CKDatabase├── MacStatus ───►│ App ─► App Group cache ─► Widgets       │
- │       ▲                 ▲                       │   (private DB)  │  ▲         ▲                            │
- │       │ lock            │ CKRecordZone-         │                 │  │ App Intent "Lock Mac" ◄── Control,  │
- │ ScreenLocker ◄─ Lock- ──┤ Subscription push ◄───┤◄─ LockCommand ──┤──┘          Siri, Shortcuts, widgets   │
- │  isLocked check  Command│ + 5 min poll          │                 └────────────────────────────────────────┘
- │ PeerLinkService (PC) ◄──┘                       │                 ┌────────────── Apple Watch ─────────────┐
- └─────────────────────────────────────────────────┘◄─── same ──────►│ App, Smart Stack widget, complication  │
-                                                                     └────────────────────────────────────────┘
+ ┌────────────── Mac (user session) ──────────────┐                 ┌────────────── iPhone ──────────────┐
+ │ LockController ─► CompanionService ─► CKDatabase├── MacStatus ───►│ App ◄── App Intents (Siri,          │
+ │       ▲                 ▲                       │   (private DB)  │  │      Shortcuts, Action button)   │
+ │       │ lock            │ CKRecordZone-         │                 │  │                                  │
+ │ ScreenLocker ◄─ Lock- ──┤ Subscription push ◄───┤◄─ LockCommand ──┤──┘                                  │
+ │  isLocked check  Command│ + 5 min poll          │                 └────────────────────────────────────┘
+ │ PeerLinkService (PC) ◄──┘                       │                 ┌────────────── Apple Watch ─────────┐
+ └─────────────────────────────────────────────────┘◄─── same ──────►│ App, App Intents                   │
+                                                                     └────────────────────────────────────┘
 ```
 
 - **One shared transport for everyone.** The watch app talks to CloudKit itself over Wi-Fi or cellular. It does not depend on the iPhone being nearby, and WatchConnectivity is not used for commands.
@@ -79,7 +78,7 @@ The companion app never unlocks the Mac and cannot stop it from locking.
 
 ### 6.1 Flow
 
-1. The user taps **Lock** (app, widget, control, complication) or runs the **Lock Mac** App Intent (Siri, Shortcuts, Action button).
+1. The user taps **Lock** in the iPhone or watch app, or runs the **Lock Mac** App Intent (Siri, Shortcuts, Action button).
 2. The companion saves a `LockCommand` record (§8.2) in the zone and shows **Sending…**.
 3. CloudKit pushes a zone change to the Mac. The Mac fetches the changes, finds the command and validates it (§8.3).
 4. The Mac locks exactly like the menu's **Lock Now** (§6.2), with reason `remote`.
@@ -127,7 +126,7 @@ The Lock button is always available, including on a stale or sleeping Mac: the c
 
 ### 7.3 Staleness
 
-A status is **fresh** if `updated_at` is less than 2 × heartbeat interval + 2 minutes old (32 minutes with the default). The companion uses the CloudKit server's `modificationDate` of the record, not the Mac's `updated_at`, to judge age, so a wrong Mac clock cannot make old data look fresh. Widgets compute freshness at render time from the stored date (§9.4).
+A status is **fresh** if `updated_at` is less than 2 × heartbeat interval + 2 minutes old (32 minutes with the default). The companion uses the CloudKit server's `modificationDate` of the record, not the Mac's `updated_at`, to judge age, so a wrong Mac clock cannot make old data look fresh.
 
 ## 8. Records
 
@@ -163,7 +162,7 @@ All records live in zone `MacBookLock` of the private database of container `iCl
 | `schema`    | Int    | `1`                                                                              |
 | `mac_id`    | String | Target Mac (not encrypted, so the Mac can tell its own commands from others')    |
 | `issued_at` | Date   | Companion clock (informational)                                                  |
-| `source`    | String | `iphone`, `watch`, `widget`, `control`, `intent`                                 |
+| `source`    | String | `iphone`, `watch`, `intent`                                                      |
 | `from_name` | String | Device name, shown in the Mac's log and notification ("Locked from Apple Watch") |
 
 There is no "unlock" or other action field: the record type itself means "lock". A future command type gets its own record type and its own review.
@@ -183,130 +182,90 @@ Expired commands left by other paths (for example a companion that crashed) are 
 ### 8.4 Subscriptions and fetching
 
 - **Mac:** one `CKRecordZoneSubscription` on the zone with `shouldSendContentAvailable = true`. On a push, or every 5 minutes while awake, it fetches zone changes with a stored change token. The poll costs one small request when nothing changed.
-- **iPhone and watch app:** the same zone subscription. On a push they fetch changes, update the App Group cache and call `WidgetCenter.shared.reloadAllTimelines()`. Silent pushes are best effort and may be throttled by the system; the widgets' own refresh (§9.4) covers the gaps.
+- **iPhone and watch app:** the same zone subscription. While the app is open they fetch changes on every push and when it comes to the foreground. Silent pushes are best effort and may be throttled by the system, so the app always fetches when opened and shows the age of what it has.
 - **Change tokens** are stored per device. If a token expires, the device fetches the whole zone (a few records).
 
-## 9. Widgets and controls
-
-All widgets read the App Group cache first and render immediately, then refresh from CloudKit in their timeline provider when the cache is older than 5 minutes. Every widget shows the age of the status ("2 min ago", or "Last seen 13:10" when stale).
-
-### 9.1 iPhone and iPad
-
-| Widget                                               | Content                                                                       | Interaction                  |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------- |
-| Home Screen small                                    | Mac name, lock state icon, age                                                | **Lock** button (App Intent) |
-| Home Screen medium                                   | Lock state, guarding, device near or far with RSSI, last lock time and reason | **Lock** button              |
-| Lock Screen circular                                 | Lock state icon (padlock closed or open, slash for stale)                     | Tap opens the app            |
-| Lock Screen rectangular                              | "MacBook · Locked · 14:02" or "Unlocked · Watch near"                         | Tap opens the app            |
-| Lock Screen inline                                   | "Mac locked 14:02"                                                            | Tap opens the app            |
-| StandBy                                              | The small widget, full-screen layout                                          | **Lock** button              |
-| Control (Control Center, Lock Screen, Action button) | "Lock Mac" with the Mac's state as the control's value                        | Runs **Lock Mac**            |
-
-Lock buttons in Home Screen widgets and StandBy are interactive (`Button(intent:)`, iOS 17 or later). They show a progress state while the intent runs and the result from the next status.
-
-### 9.2 Apple Watch
-
-| Widget                                   | Content                              | Interaction             |
-| ---------------------------------------- | ------------------------------------ | ----------------------- |
-| Smart Stack (rectangular)                | Lock state, guarding, age            | Tap opens the watch app |
-| Complications (circular, corner, inline) | Lock state icon / "Mac locked 14:02" | Tap opens the watch app |
-| Control (watchOS controls, if available) | "Lock Mac"                           | Runs **Lock Mac**       |
-
-The watch app's main screen has one large **Lock** button and the status from §7.2. Whether controls and interactive widget buttons are available on the watchOS version we target is to be checked when work starts; until then the watch app button is the lock path on the watch.
-
-### 9.3 Configuration
-
-Widgets use `AppIntentConfiguration` with one parameter: **Mac**, chosen from the status records in the zone. Default: the most recently updated Mac. With one Mac, the user never sees the choice.
-
-### 9.4 Refresh budget
-
-WidgetKit limits how often a widget can reload, so a widget may lag the real state by minutes. The design accepts that and makes it visible:
-
-- The timeline provider returns entries every 15 minutes for the next hour, each re-rendering the age text and switching to "Last seen …" once the status passes the staleness limit, without a network call.
-- The app reloads timelines when it receives a status change (push, foreground, or after a lock request).
-- After a widget's **Lock** button runs, the intent waits up to 10 s for the Mac's confirmation and then reloads the widget, so the widget the user just tapped shows the result.
-
-## 10. App Intents
+## 9. App Intents
 
 | Intent             | Parameters | Result                                                                     |
 | ------------------ | ---------- | -------------------------------------------------------------------------- |
 | **Lock Mac**       | Mac        | Dialog: "MacBook locked", "MacBook did not lock", or "Sent; no answer yet" |
 | **Get Mac Status** | Mac        | Returns the status as an entity, so Shortcuts can branch on it             |
 
-Both are `AppShortcut`s ("Lock my Mac with MacBook Lock", "Is my Mac locked"), available to Siri, Spotlight, Shortcuts and the Action button, and on Apple Watch. **Lock Mac** works without opening the app.
+Both are `AppShortcut`s ("Lock my Mac with MacBook Lock", "Is my Mac locked"), available to Siri, Spotlight, Shortcuts and the Action button, and on Apple Watch. **Lock Mac** works without opening the app. The **Mac** parameter defaults to the most recently updated Mac; with one Mac, the user never sees the choice.
 
-## 11. Mac app
+## 10. Mac app
 
-### 11.1 `CompanionLink` (platform-independent, Linux-tested)
+### 10.1 `CompanionLink` (platform-independent, Linux-tested)
 
 - `CompanionStatus`, `LockCommandRecord` — `Codable` models of §8 with field-name mapping, independent of CloudKit so they can be tested on Linux.
 - `CommandValidator` — §8.3, with the clock, handled-ID set and rate limit injected.
 - `StatusFreshness` — §7.3.
-- `StatusPresenter` — the table in §7.2 as data (main line, detail line, icon), used by the app, watch app and widgets so they all say the same thing.
+- `StatusPresenter` — the table in §7.2 as data (main line, detail line, icon), used by the iPhone app, the watch app and the App Intents so they all say the same thing.
 
 CloudKit calls stay in the app targets; `CompanionLink` does not import CloudKit.
 
-### 11.2 `MacBookLock` (app target)
+### 10.2 `MacBookLock` (app target)
 
 - `CompanionService` — owns the `CKContainer`, creates the zone and subscription on first use, writes status (§7.1), fetches and handles commands (§8.3, §8.4), and exposes its state for the UI (`Off`, `Connected`, `iCloud unavailable`, `Error: …`).
 - `LockController` gains `lockRemotely(command:)`, which does what `lockNow()` does with reason `remote` and calls back with the result of the lock check.
 - Event sources: `LockController` (status, lock events, guarding changes), `NSWorkspace` (sleep, wake, screen lock and unlock), `NWPathMonitor`, `CKAccountChanged`.
 - Setting `companionEnabled`, default **false** (G7). Turning it off removes the subscription and deletes this Mac's status record, so the companion shows "Not set up" instead of stale data.
 
-### 11.3 UI
+### 10.3 UI
 
 - **Settings → iPhone and Apple Watch:** enable toggle, iCloud account state, last status write, last command (time, source device, result), **Send test status**.
 - **Menu bar menu:** after a remote lock, the log and the notification name the source device ("Locked from Apple Watch").
 
-### 11.4 Signing and entitlements
+### 10.4 Signing and entitlements
 
 The Mac app needs the iCloud (CloudKit) capability, the container above and `aps-environment` (for the subscription's silent pushes). A Developer ID app may use CloudKit, but needs a **provisioning profile** embedded in the app bundle.
 `scripts/build-app.sh` and the release workflow get a step that embeds the profile (stored as a repository secret, like the signing certificate) before signing.
 Ad-hoc builds from source cannot use CloudKit: the companion section in Settings says so and the feature stays off.
 
-### 11.5 Logging
+### 10.5 Logging
 
 Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log enabling and disabling, iCloud account changes, subscription setup, every command with its result and source device, and write errors. Never log record contents beyond state names.
 
-## 12. iOS and watchOS apps
+## 11. iOS and watchOS apps
 
 | Aspect        | Decision                                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Minimum OS    | iOS 18, watchOS 11 (for controls and current WidgetKit); to be confirmed against the devices in use                 |
+| Minimum OS    | iOS 18, watchOS 11; to be confirmed against the devices in use                                                      |
 | UI            | SwiftUI                                                                                                             |
-| Targets       | iOS app, watchOS app, iOS widget extension (widgets + control), watchOS widget extension                            |
+| Targets       | iOS app, watchOS app (App Intents live in both)                                                                     |
 | Shared code   | `CompanionLink` from this repository's `Package.swift` (local package reference)                                    |
-| Data          | CloudKit private DB (§8); App Group cache of the last status per Mac, written by the apps and the widgets           |
+| Data          | CloudKit private DB (§8); the last status per Mac is cached locally, so the app opens with it while it fetches      |
 | Background    | Remote notifications (silent push) for status changes; no background location, no Bluetooth                         |
 | Notifications | None in v1: Pushover already covers lock alerts. Local notification only for "Mac did not lock" after a remote lock |
 | Distribution  | TestFlight, then the App Store                                                                                      |
 | Privacy       | No analytics, no third-party SDKs. App Store privacy label: no data collected (data stays in the user's iCloud)     |
 
-## 13. Repository layout and build
+## 12. Repository layout and build
 
 ```text
 Package.swift              + CompanionLink target and tests; platforms gain .iOS(.v18), .watchOS(.v11)
-Sources/CompanionLink/     shared models and rules (§11.1)
+Sources/CompanionLink/     shared models and rules (§10.1)
 Tests/CompanionLinkTests/  Linux and macOS tests
 Sources/MacBookLock/       + CompanionService.swift, settings section
-iOS/                       Xcode project: iPhone app, watch app, widget extensions
+iOS/                       Xcode project: iPhone app and watch app
   MacBookLock.xcodeproj
-  App/  Watch/  Widgets/  WatchWidgets/  Shared/   (App Intents, CloudKit client)
+  App/  Watch/  Shared/   (App Intents, CloudKit client)
 ```
 
 - The Mac app keeps building from `Package.swift` with `swift build`, as now. Only the iOS and watchOS apps use an Xcode project, which references the package in the repository root.
 - **CI:** the existing build and test jobs add `CompanionLinkTests`. A new macOS job builds the Xcode project for the simulator (`xcodebuild build -scheme … -destination 'generic/platform=iOS Simulator'`), path-filtered to `iOS/**`, `Sources/CompanionLink/**` and `Package.swift`.
 - **Releases:** the Mac release workflow stays as is, triggered by `v*` tags. The iOS app gets its own workflow for TestFlight uploads, triggered by `ios-v*` tags, with its own version numbers.
 
-## 14. Security
+## 13. Security
 
-### 14.1 Invariants
+### 13.1 Invariants
 
 - **I1:** no record, in any version, can unlock the Mac, keep it unlocked, pause automatic locking or remove the emergency override.
 - **I2:** only devices signed in to the Mac's Apple Account can read status or send commands (CloudKit private database).
 - **I3:** a lock request is carried out at most once, and only within 60 s of its creation (§8.3).
 
-### 14.2 Threats
+### 13.2 Threats
 
 | Threat                                                  | Mitigation                                                            | Residual                                                       |
 | ------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -318,44 +277,43 @@ iOS/                       Xcode project: iPhone app, watch app, widget extensio
 | Command never arrives (offline Mac, throttled push)     | 5 min poll; companion shows "no answer" after 30 s                    | No guarantee; automatic locking on the Mac still applies       |
 | iCloud account signed out or changed on the Mac         | `CKAccountChanged` stops the service and shows it in Settings         | —                                                              |
 
-### 14.3 Checklist
+### 13.3 Checklist
 
 - [ ] `CommandValidator` tests cover every rule in §8.3, including clock skew at both edges.
 - [ ] Decoding tests with missing, extra and wrongly typed fields, and with a higher `schema`.
 - [ ] No code path from a record to anything but `lockRemotely` (review item for every change to `CompanionService`).
 
-## 15. Manual test matrix
+## 14. Manual test matrix
 
 | #   | Scenario                                                  | Expected                                                         |
 | --- | --------------------------------------------------------- | ---------------------------------------------------------------- |
 | 1   | Lock from the iPhone app, Mac unlocked                    | Mac locks; app shows **Locked** within ≈ 10 s                    |
-| 2   | Lock from the Home Screen widget                          | Same; the widget updates to **Locked**                           |
-| 3   | Lock from the watch app over cellular, iPhone off         | Mac locks; watch shows **Locked**                                |
-| 4   | Lock from Control Center and from Siri                    | Mac locks; Siri answers "MacBook locked"                         |
-| 5   | Lock request while the Mac is asleep, wake it after 5 min | Mac does **not** lock; status shows `expired`                    |
-| 6   | Lock request with the emergency override present          | Mac locks (§6.2)                                                 |
-| 7   | Peer Lock on, lock from the phone                         | Mac and PC lock                                                  |
-| 8   | Screen lock blocked (simulate the check failing)          | Display sleeps; companion shows **Mac did not lock**             |
-| 9   | Mac lid closed for an hour                                | Companion shows **Asleep**, then **Last seen …**                 |
-| 10  | Wi-Fi off on the Mac, lock from the phone                 | "No answer from the Mac"; on reconnect within 60 s the Mac locks |
-| 11  | Tap Lock five times quickly                               | Mac locks once; later commands `rate_limited`                    |
-| 12  | Turn the feature off on the Mac                           | Companion shows **Not set up**                                   |
-| 13  | Two Macs on the account, widget configured for the second | Widget shows and locks only the second Mac                       |
+| 2   | Lock from the watch app over cellular, iPhone off         | Mac locks; watch shows **Locked**                                |
+| 3   | Lock from Siri and from the Action button                 | Mac locks; Siri answers "MacBook locked"                         |
+| 4   | Lock request while the Mac is asleep, wake it after 5 min | Mac does **not** lock; status shows `expired`                    |
+| 5   | Lock request with the emergency override present          | Mac locks (§6.2)                                                 |
+| 6   | Peer Lock on, lock from the phone                         | Mac and PC lock                                                  |
+| 7   | Screen lock blocked (simulate the check failing)          | Display sleeps; companion shows **Mac did not lock**             |
+| 8   | Mac lid closed for an hour                                | Companion shows **Asleep**, then **Last seen …**                 |
+| 9   | Wi-Fi off on the Mac, lock from the phone                 | "No answer from the Mac"; on reconnect within 60 s the Mac locks |
+| 10  | Tap Lock five times quickly                               | Mac locks once; later commands `rate_limited`                    |
+| 11  | Turn the feature off on the Mac                           | Companion shows **Not set up**                                   |
+| 12  | Two Macs on the account, lock the second from the app     | Only the second Mac locks                                        |
 
-## 16. Rollout
+## 15. Rollout
 
 1. `CompanionLink` target, models, validator, presenter and tests (can start before the developer account is approved).
 2. Mac: provisioning profile in the build, `CompanionService`, settings section (behind the off-by-default toggle).
 3. iPhone app and App Intents, TestFlight.
-4. iPhone widgets and the control.
-5. Watch app and watch widgets.
-6. App Store release; readme section.
-7. Later, if needed: a Bluetooth fast path for locking when the phone is near the Mac, and a separate spec for pausing from the phone.
+4. Watch app.
+5. App Store release; readme section.
+6. Later, if needed: a Bluetooth fast path for locking when the phone is near the Mac, and a separate spec for pausing from the phone.
 
-## 17. Decisions
+## 16. Decisions
 
 1. Same repository or separate? **Same repository**: the Mac and the companion share the record formats and rules in `CompanionLink`, and changes to both land in one pull request.
 2. Transport? **CloudKit private database**: works from anywhere, needs no server and no pairing, and access is limited to the user's Apple Account.
 3. Does a remote lock respect pause and the emergency override? **No**, it behaves like the menu's Lock Now (§6.2).
 4. Live Activities? **No** in v1: they need a push server (§3).
 5. Watch through the iPhone or on its own? **On its own** through CloudKit, so it works without the phone nearby.
+6. Widgets, controls or complications? **No**: they cannot refresh often enough to show the Mac's status or a lock result reliably (§3). The apps and App Intents fetch on demand.
