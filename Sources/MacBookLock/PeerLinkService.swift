@@ -45,9 +45,9 @@ final class PeerLinkService {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var lastAckSeq: UInt64 = 0
     /// The outcome of the latest lock request (spec §11.3).
-    @ObservationIgnored private var lockTracker = LockRequestTracker()
+    @ObservationIgnored var lockTracker = LockRequestTracker()
     /// When the latest lock request failed or went unconfirmed; shown for `lockProblemShownFor`.
-    @ObservationIgnored private var lockProblemAt: Date?
+    @ObservationIgnored var lockProblemAt: Date?
     /// The end of the PC's pause, from its last ACK.
     @ObservationIgnored private var pcPausedUntil: Date?
     @ObservationIgnored private var useLastAddress = false
@@ -251,34 +251,6 @@ final class PeerLinkService {
         lockProblemAt = nil
     }
 
-    /// Logs a new lock outcome, and notifies when the PC did not lock or never said.
-    private func report(_ outcome: LockRequestTracker.Outcome) {
-        switch outcome {
-        case .pending:
-            return
-        case .confirmed:
-            AppLog.info("Peer Lock: the PC confirmed that it locked")
-            lockProblemAt = nil
-        case .paused:
-            AppLog.info("Peer Lock: the PC did not lock because it is paused")
-            lockProblemAt = nil
-        case .failed:
-            lockProblemAt = Date()
-            AppLog.event("Peer Lock: the PC reports that it did NOT lock")
-            Notifier.post(
-                title: "The Windows PC did not lock",
-                body: "MacBook Lock told \(settings.peerHost) to lock, but it reports that it is still unlocked."
-            )
-        case .unconfirmed:
-            lockProblemAt = Date()
-            AppLog.event("Peer Lock: the PC did not confirm that it locked")
-            Notifier.post(
-                title: "Windows PC lock not confirmed",
-                body: "MacBook Lock told \(settings.peerHost) to lock, but got no answer saying that it locked."
-            )
-        }
-    }
-
     /// Three copies, each with its own `seq` (spec §8.5).
     private func burst(_ reason: PeerReason) {
         guard channel != nil else { return }
@@ -367,17 +339,6 @@ extension PeerLinkService {
             !settings.peerLastAddress.isEmpty, settings.peerLastAddress != settings.peerHost {
             useLastAddress.toggle()
             openChannel()
-        }
-    }
-
-    /// A failed or unconfirmed lock, while it is recent and the PC has not reported being locked.
-    private var lockProblem: LinkStatus? {
-        guard let at = lockProblemAt, Date().timeIntervalSince(at) < Self.lockProblemShownFor, pcLocked != true
-        else { return nil }
-        switch lockTracker.outcome {
-        case .failed: return .lockFailed
-        case .unconfirmed: return .lockUnconfirmed
-        default: return nil
         }
     }
 

@@ -163,10 +163,10 @@ enum VectorGenerator {
         )
         try sealed(
             "session B seq 3, padded to the minimum size (receivers ignore pad)", expect: "accept",
-            payload: String(decoding: try StatePayload(
+            payload: try utf8(StatePayload(
                 session: sessionB, seq: 3, timestamp: nowMs, state: PeerFlags(), reason: .heartbeat,
                 episode: 4_294_967_295, intervalMs: 5_000
-            ).encodedPadded(), as: UTF8.self)
+            ).encodedPadded())
         )
         try sealed(
             "ACK from agent", expect: "accept", type: .ack, sender: agentID,
@@ -238,9 +238,9 @@ enum VectorGenerator {
         return BudgetVector(
             minStatePlaintextBytes: StatePayload.minPlaintextSize,
             maxAgentVersionLength: AckPayload.maxAgentVersionLength,
-            smallestState: String(decoding: smallest, as: UTF8.self),
+            smallestState: try utf8(smallest),
             smallestStateBytes: smallest.count,
-            largestAck: String(decoding: largest, as: UTF8.self),
+            largestAck: try utf8(largest),
             largestAckBytes: largest.count
         )
     }
@@ -258,6 +258,14 @@ enum VectorGenerator {
         }
         return json + "}"
     }
+}
+
+struct NotUTF8Error: Error {}
+
+/// The payload as text; JSON from `PeerJSON` is always UTF-8.
+func utf8(_ data: Data) throws -> String {
+    guard let text = String(bytes: data, encoding: .utf8) else { throw NotUTF8Error() }
+    return text
 }
 
 // MARK: - Hex helpers
