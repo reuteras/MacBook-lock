@@ -386,6 +386,7 @@ A lock skipped because the PC is already locked is reported as `lock: "locked"` 
    From now on every ACK carries `lock: "pending"` and `lock_req` naming the STATE message (`session`, `seq`) that triggered this lock.
 2. Wait up to 3 s for `WTS_SESSION_LOCK` (via `WTSRegisterSessionNotification` / `WM_WTSSESSION_CHANGE`). On the event, ACKs carry `lock: "locked"`.
 3. If no lock event: turn the display off with `SendMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2)`, show a toast, write an error log entry, and report `lock: "failed"` (with `locked: false`) in the next ACK. The Mac then shows a warning.
+   If the lock event still arrives within 60 s after that, the result changes to `lock: "locked"`, with the same `lock_req`.
    The result stays in the ACKs, with the same `lock_req`, until the next lock replaces it. ACKs are only sent in reply, so the result reaches the Mac with the reply to the next message, normally the next heartbeat.
 4. `LockWorkStation` can be blocked by policy (for example `DisableLockWorkstation`). The agent checks this on startup and shows a warning in its status window if locking is disabled.
 
@@ -417,7 +418,7 @@ A lock skipped because the PC is already locked is reported as `lock: "locked"` 
 - **Menu bar menu:** a "Windows PC: …" status line.
 - **Lock outcome.** Each lock request (the `state_change` burst for an automatic lock, or the `lock_now` burst) is tracked on its own:
   - _pending_ until a result arrives. An ACK's result belongs to the request when its `lock_req` names the request's session and a `seq` at or after the first copy of the burst (the agent may act on any copy).
-  - _confirmed_ on `lock: "locked"`; _failed_ on `lock: "failed"` (notification and "The PC did not lock").
+  - _confirmed_ on `lock: "locked"`; _failed_ on `lock: "failed"` (notification and "The PC did not lock"). A later `lock: "locked"` for the same request (§10.4) changes _failed_ to _confirmed_; nothing else changes a failure.
   - _paused_ when an ACK for the request or a later message carries a future `paused_until` and the request was automatic: the PC skips those (§10.1), so no result will come. Lock Now is not excused by a pause.
   - _unconfirmed_ when no result arrives within max(10 s, 3 s + heartbeat interval + 2 s) (notification and "The PC did not confirm the lock"). A late result still replaces it.
   - Failed and unconfirmed stay in the status for 5 minutes, or until an ACK reports `locked: true`.
