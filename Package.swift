@@ -15,13 +15,18 @@ var targets: [Target] = [
             .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))
         ]
     ),
+    // Records and rules shared by the Mac app and the iPhone and Apple Watch companion
+    // (docs/companion-app.md). Foundation only, no CloudKit, so it builds and tests anywhere.
+    .target(name: "CompanionLink"),
     .testTarget(name: "ProximityCoreTests", dependencies: ["ProximityCore"]),
-    .testTarget(name: "PeerLinkTests", dependencies: ["PeerLink"])
+    .testTarget(name: "PeerLinkTests", dependencies: ["PeerLink"]),
+    .testTarget(name: "CompanionLinkTests", dependencies: ["CompanionLink"])
 ]
 
 var products: [Product] = [
     .library(name: "ProximityCore", targets: ["ProximityCore"]),
-    .library(name: "PeerLink", targets: ["PeerLink"])
+    .library(name: "PeerLink", targets: ["PeerLink"]),
+    .library(name: "CompanionLink", targets: ["CompanionLink"])
 ]
 
 #if os(macOS)
@@ -31,7 +36,8 @@ products.append(.executable(name: "MacBookLock", targets: ["MacBookLock"]))
 
 let package = Package(
     name: "MacBookLock",
-    platforms: [.macOS(.v14)],
+    // iOS and watchOS are for CompanionLink, used by the companion app's Xcode project.
+    platforms: [.macOS(.v14), .iOS(.v18), .watchOS(.v11)],
     products: products,
     dependencies: [
         // Exact pin; Package.resolved is committed and Dependabot proposes updates after a cooldown.
