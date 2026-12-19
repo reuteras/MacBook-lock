@@ -2,7 +2,7 @@
 
 |            |                                                                                                                                                |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status     | v2 — `PeerLink` core and Mac app implemented; Windows agent 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
+| Status     | v2 — `PeerLink` core and Mac app implemented; Windows Lock 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock))  |
 | Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                              |
 | Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                        |
 | Date       | 2026-12-18                                                                                                                                     |
@@ -43,7 +43,7 @@ v2 changes from the first draft: the PC locks only when MacBook Lock locks the M
 | Term             | Meaning                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | Mac / sender     | MacBook Lock app with Peer Lock enabled                                                  |
-| Agent / receiver | `MacBookLockAgent` on Windows                                                            |
+| Agent / receiver | The Windows Lock app (`MacBookLockAgent.exe` up to 0.4.1)                                |
 | Pairing key      | 256-bit symmetric key shared by the Mac and the agent, derived during pairing            |
 | Episode          | A period starting when MacBook Lock locks the Mac and ending when the device is near     |
 | Heartbeat        | Periodic STATE message from the Mac                                                      |
