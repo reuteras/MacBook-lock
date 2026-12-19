@@ -213,7 +213,8 @@ private struct PushoverSettings: View {
         HStack {
             Button("Save keys") {
                 let saved = pushover.saveKeys(appToken: appToken, userKey: userKey)
-                show(saved ? "Keys saved." : "The keychain refused to save the keys; see the log.", error: !saved)
+                let refused = "The keychain refused to save the keys, so the old ones are still in use. See the log."
+                show(saved ? "Keys saved." : refused, error: !saved)
             }
             .disabled(!keysValid || !keysChanged)
             Button("Send test") {
