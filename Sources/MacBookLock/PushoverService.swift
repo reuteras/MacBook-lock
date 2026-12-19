@@ -33,15 +33,25 @@ final class PushoverService {
 
     var hasKeys: Bool { Pushover.isValidKey(appToken) && Pushover.isValidKey(userKey) }
 
-    /// Saves both keys in the keychain. Returns false if the keychain refused.
+    /// Saves both keys in the keychain. Returns false if the keychain refused; the keys in use
+    /// and in the keychain then stay as they were, so they still match after a restart.
     func saveKeys(appToken: String, userKey: String) -> Bool {
         let token = appToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let user = userKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let saved = Keychain.write(token, account: Account.appToken) && Keychain.write(user, account: Account.userKey)
+        guard Keychain.write(token, account: Account.appToken) else {
+            AppLog.warning("Pushover keys could not be saved in the keychain; the old keys are kept")
+            return false
+        }
+        guard Keychain.write(user, account: Account.userKey) else {
+            // Put the old token back, so the keychain does not hold a mismatched pair.
+            Keychain.write(self.appToken, account: Account.appToken)
+            AppLog.warning("Pushover keys could not be saved in the keychain; the old keys are kept")
+            return false
+        }
         self.appToken = token
         self.userKey = user
-        AppLog.info(saved ? "Pushover keys saved in the keychain" : "Pushover keys could not be saved in the keychain")
-        return saved
+        AppLog.info("Pushover keys saved in the keychain")
+        return true
     }
 
     /// Sends the message, retrying network and server errors twice unless `retry` is false

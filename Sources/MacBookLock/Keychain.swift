@@ -31,23 +31,37 @@ enum Keychain {
     }
 
     /// Stores the value, replacing any earlier one. An empty value removes the item.
+    /// The old value stays in place if the new one cannot be saved.
     @discardableResult
     static func write(_ value: String, account: String) -> Bool {
-        delete(account)
-        guard !value.isEmpty else { return true }
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrLabel as String: "MacBook Lock (\(account))",
-            kSecValueData as String: Data(value.utf8)
-        ]
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            AppLog.warning("Could not save \(account) in the keychain: \(message(status))")
-            return false
+        guard !value.isEmpty else {
+            delete(account)
+            return true
         }
-        return true
+        let saved = store(
+            Data(value.utf8),
+            query: [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account
+            ],
+            attributes: [kSecAttrLabel as String: "MacBook Lock (\(account))"]
+        )
+        if let saved { AppLog.warning("Could not save \(account) in the keychain: \(saved)") }
+        return saved == nil
+    }
+
+    /// Updates the item in place, or adds it if there is none. Never deletes first, so a failure
+    /// leaves the earlier value. Returns nil on success, otherwise the error message.
+    private static func store(_ data: Data, query: [String: Any], attributes: [String: Any]) -> String? {
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return nil }
+        guard update == errSecItemNotFound else { return message(update) }
+        var item = query
+        for (key, value) in attributes { item[key] = value }
+        item[kSecValueData as String] = data
+        let add = SecItemAdd(item as CFDictionary, nil)
+        return add == errSecSuccess ? nil : message(add)
     }
 
     static func delete(_ account: String, service: String = service) {
@@ -71,22 +85,21 @@ enum Keychain {
     /// Stores the pairing key on this Mac only: never synced to iCloud Keychain.
     @discardableResult
     static func writePeerKey(_ key: Data, account: String) -> Bool {
-        delete(account, service: peerService)
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: peerService,
-            kSecAttrAccount as String: account,
-            kSecAttrLabel as String: "MacBook Lock (Peer Lock key)",
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecAttrSynchronizable as String: false,
-            kSecValueData as String: key
-        ]
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            AppLog.warning("Could not save the Peer Lock key in the keychain: \(message(status))")
-            return false
-        }
-        return true
+        let saved = store(
+            key,
+            query: [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: peerService,
+                kSecAttrAccount as String: account,
+                kSecAttrSynchronizable as String: false
+            ],
+            attributes: [
+                kSecAttrLabel as String: "MacBook Lock (Peer Lock key)",
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            ]
+        )
+        if let saved { AppLog.warning("Could not save the Peer Lock key in the keychain: \(saved)") }
+        return saved == nil
     }
 
     private static func message(_ status: OSStatus) -> String {
