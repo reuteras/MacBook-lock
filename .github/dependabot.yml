@@ -23,9 +23,11 @@ updates:
           - minor
           - patch
 
-  # The SwiftLint image used by the lint workflow, pinned in .github/swiftlint/Dockerfile.
+  # The SwiftLint image used by the lint workflow, pinned in ci/swiftlint/Dockerfile.
+  # It lives outside .github/: Dependabot's docker updates can't open a pull request
+  # that changes files under .github/ (they fail with a 400 "invalid or unauthorized changes").
   - package-ecosystem: docker
-    directory: /.github/swiftlint
+    directory: /ci/swiftlint
     schedule:
       interval: weekly
       day: monday
@@ -35,6 +37,11 @@ updates:
       prefix: ci
     labels:
       - dependencies
+    ignore:
+      # Old images were tagged "<swift>-<swiftlint>" (e.g. 5.5-0.48.0), which Dependabot
+      # reads as newer than the real 0.x releases. Remove this when SwiftLint reaches 1.0.
+      - dependency-name: realm/swiftlint
+        versions: [">= 1.0"]
 
   # Swift packages in Package.swift (swift-crypto, used only for the Linux build of PeerLink).
   # Versions are pinned exactly; Dependabot updates the pin and Package.resolved together.
