@@ -1,11 +1,11 @@
 # Spec: Peer Lock — MacBook Lock signals a Windows PC to lock
 
-|            |                                                                                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status     | v2 — `PeerLink` core and Mac app implemented; Windows Lock 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
-| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                             |
-| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                       |
-| Date       | 2026-12-18                                                                                                                                    |
+|            |                                                                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Status     | v2 — `PeerLink` core and Mac app implemented; Windows Lock released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
+| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                       |
+| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), Windows Lock (Windows tray app)                         |
+| Date       | 2026-12-18                                                                                                                              |
 
 ---
 
@@ -428,7 +428,7 @@ A lock skipped because the PC is already locked is reported as `lock: "locked"` 
 
 Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state changes, peer status transitions and every lock outcome except _pending_. Never log keys, codes or frames.
 
-## 12. Windows agent (`MacBookLockAgent`)
+## 12. Windows agent (Windows Lock)
 
 | Aspect     | Decision                                                                                                                                                       |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
