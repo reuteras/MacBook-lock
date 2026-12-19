@@ -38,7 +38,7 @@ final class PairingFuzzTests: XCTestCase {
         let exchange = try Exchange()
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<Self.rounds {
-            let bytes = datagram(near: exchange.reveal, using: &generator)
+            let bytes = datagram(near: exchange.reveal)
             if bytes == exchange.reveal { continue }
             var agent = exchange.waitingForReveal
             XCTAssertThrowsError(try agent.receiveReveal(bytes))
@@ -55,7 +55,7 @@ final class PairingFuzzTests: XCTestCase {
         let bound = Array(exchange.keyMessage[0..<6]) + Array(exchange.keyMessage[22..<PairingWire.prefixSize])
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<Self.rounds {
-            let bytes = datagram(near: exchange.keyMessage, using: &generator)
+            let bytes = datagram(near: exchange.keyMessage)
             if bytes == exchange.keyMessage { continue }
             var mac = exchange.waitingForKey
             guard let result = try? mac.receiveKey(bytes) else {
@@ -74,7 +74,7 @@ final class PairingFuzzTests: XCTestCase {
         let exchange = try Exchange()
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<Self.rounds {
-            let bytes = datagram(near: exchange.hello, using: &generator)
+            let bytes = datagram(near: exchange.hello)
             var agent = exchange.waitingForHello
             guard let reply = try? agent.receiveHello(bytes) else {
                 XCTAssertNil(agent.peerID)
@@ -92,7 +92,7 @@ final class PairingFuzzTests: XCTestCase {
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<Self.rounds {
             let messages = [exchange.hello, exchange.keyMessage, exchange.reveal]
-            let bytes = datagram(near: messages[Int.random(in: 0..<3, using: &generator)], using: &generator)
+            let bytes = datagram(near: messages[Int.random(in: 0..<3, using: &generator)])
             // The agent has had no PAIR_HELLO, so any PAIR_REVEAL is out of order.
             var fresh = exchange.waitingForHello
             XCTAssertThrowsError(try fresh.receiveReveal(bytes))
@@ -106,7 +106,8 @@ final class PairingFuzzTests: XCTestCase {
 
     /// Either random bytes of a random length (up to just past the largest datagram), or the
     /// valid message with one to four bytes changed, cut short or extended.
-    private func datagram(near valid: Data, using generator: inout SystemRandomNumberGenerator) -> Data {
+    private func datagram(near valid: Data) -> Data {
+        var generator = SystemRandomNumberGenerator()
         switch Int.random(in: 0..<4, using: &generator) {
         case 0:
             let count = Int.random(in: 0...(PeerFrame.maxSize + 8), using: &generator)
