@@ -70,7 +70,7 @@ enum UpdateInstaller {
         AppLog.info("Update download verified: SHA-256 \(actual)")
 
         let unpacked = work.appendingPathComponent("unpacked")
-        try run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
+        try await unpack(zip, to: unpacked)
         let apps = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "app" }
         guard apps.count == 1, let app = apps.first else {
@@ -239,17 +239,51 @@ enum UpdateInstaller {
         rm -rf "$work"
         """#
 
-    private static func run(_ tool: String, _ arguments: [String]) throws {
+    /// Unpacks with ditto, stopping it if the result grows past `Limit.unpacked` bytes or
+    /// `Limit.unpackedFiles` files, or takes longer than `Limit.unpackTime`. It looks at what is
+    /// written, not at the sizes the ZIP claims, which a crafted archive could get wrong.
+    static func unpack(_ zip: URL, to folder: URL) async throws {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-x", "-k", zip.path, folder.path]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+        let deadline = ContinuousClock.now + Limit.unpackTime
+        while true {
+            let finished = !process.isRunning
+            if let problem = unpackProblem(in: folder) {
+                process.terminate()
+                throw UpdateError("The download unpacks to \(problem) and was stopped.")
+            }
+            if finished { break }
+            if ContinuousClock.now > deadline {
+                process.terminate()
+                throw UpdateError("Unpacking the download took longer than \(Limit.unpackTime) and was stopped.")
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw UpdateError("\(tool) failed with status \(process.terminationStatus).")
+            throw UpdateError("Unpacking the download failed (ditto status \(process.terminationStatus)).")
         }
+    }
+
+    /// What is wrong with the unpacked folder so far, or nil.
+    private static func unpackProblem(in folder: URL) -> String? {
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
+        guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else {
+            return nil
+        }
+        var bytes = 0
+        var files = 0
+        for case let item as URL in items {
+            files += 1
+            if files > Limit.unpackedFiles { return "more than \(Limit.unpackedFiles) files" }
+            bytes += (try? item.resourceValues(forKeys: Set(keys)).totalFileAllocatedSize) ?? 0
+            if bytes > Limit.unpacked { return "more than \(Limit.unpacked >> 20) MiB" }
+        }
+        return nil
     }
 }
 
@@ -261,6 +295,10 @@ extension UpdateInstaller {
         static let releaseInfo = 1 << 20  // 1 MiB
         static let checksum = 4 << 10  // 4 KiB
         static let zip = 50 << 20  // 50 MiB
+        /// The unpacked app is a few MB in a few dozen files.
+        static let unpacked = 200 << 20  // 200 MiB
+        static let unpackedFiles = 10_000
+        static let unpackTime: Duration = .seconds(60)
     }
 
     /// Fetches `request` and stops as soon as the answer is larger than `limit` bytes. With
