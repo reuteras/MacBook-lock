@@ -8,7 +8,7 @@ name: Release
 #   - Push a tag: git tag v0.2.0 && git push origin v0.2.0
 #
 # Without secrets the app is ad-hoc signed. To sign with a Developer ID and notarize it,
-# add all of these repository secrets (Settings > Secrets and variables > Actions); a release
+# add all of these secrets to the `release` environment (Settings > Environments); a release
 # with only some of them fails instead of publishing a half-signed build:
 #   MACOS_CERTIFICATE           base64 of the "Developer ID Application" .p12 export
 #   MACOS_CERTIFICATE_PASSWORD  password of that .p12
@@ -51,6 +51,9 @@ permissions:
 jobs:
   release:
     runs-on: macos-26
+    # The signing secrets live in the `release` environment, which only main and v* tags may
+    # use. A pull request's dry run uses no environment, so it cannot reach them at all.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     # The signing secrets are given only to the steps that use them, and only when publishing,
     # so tests and the build script (which a pull request can change) never see them.
     steps:

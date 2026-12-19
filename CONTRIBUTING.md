@@ -115,7 +115,10 @@ Apple notarize it (needs a paid Apple Developer Program membership):
    downloaded only once. Note the key ID and the issuer ID.
 3. Set `releaseTeamID` in `Sources/MacBookLock/UpdateInstaller.swift` to your 10-character
    Team ID (shown in the certificate's name) and merge that change.
-4. Add the repository secrets (**Settings › Secrets and variables › Actions**):
+4. Add the secrets to the `release` environment (**Settings › Environments › release**).
+   The environment may only be used from `main` and `v*` tags, so a branch or a pull
+   request cannot read them. Create it there if it does not exist, with those two rules
+   under **Deployment branches and tags**:
 
    | Secret                       | Value                                          |
    | ---------------------------- | ---------------------------------------------- |
@@ -127,7 +130,8 @@ Apple notarize it (needs a paid Apple Developer Program membership):
    | `NOTARY_ISSUER_ID`           | the issuer ID                                  |
 
    To copy a file base64 encoded, run `base64 -i certificate.p12 | pbcopy` (or the `.p8`
-   file) and paste it as the secret's value.
+   file) and paste it as the secret's value. From the command line:
+   `base64 -i AuthKey_<key ID>.p8 | gh secret set NOTARY_API_KEY --env release`.
 
    Then delete the local `.p12` and `.p8` files, or keep them only in a password manager.
 
