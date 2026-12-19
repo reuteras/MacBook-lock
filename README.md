@@ -10,33 +10,17 @@ A small macOS menu bar app that locks your MacBook when you walk away and forget
 It follows the Bluetooth signal of your iPhone or Apple Watch: when the signal gets weak
 (you walked away) or disappears, the screen locks.
 
-It never unlocks the Mac for you. Use Touch ID, your password or the built-in
-"Unlock with Apple Watch" for that.
-
 <img src="docs/images/menu-connected.png" alt="The MacBook Lock menu: following an Apple Watch, status Near at -46 dBm, connected" width="294">
 
-## How it works
+## What it does
 
-1. You pick your iPhone or Apple Watch from a list of nearby Bluetooth devices.
-2. The app connects to it and reads the signal strength (RSSI) every two seconds. When it
-   cannot connect, it uses the strength of the device's Bluetooth advertisements instead.
-3. Readings are averaged over the last five samples, because Bluetooth signal strength is noisy.
-4. The screen locks when:
-   - the averaged signal stays at or below the **lock threshold** (default -80 dBm) for the
-     **delay** (default 10 s), or
-   - no signal is received at all for the **out-of-range timeout** (default 60 s, can be turned off).
-5. After a lock the app waits until your device is clearly near again (6 dB above the threshold)
-   before it can lock again. If you unlock the Mac while your phone is still in another room,
-   it does not keep locking you out.
-
-The screen is locked the same way as Control-Command-Q, so it locks immediately, whatever
-your "Require password after sleep" setting. After each lock, also **Lock Now**, the app asks
-macOS whether the screen really is locked. The "locked" notifications are sent only once macOS
-confirms it, normally within a second. If the screen is still not locked after 3 seconds, the
-app puts the display to sleep, posts a notification and (if set up) sends a Pushover alert
-that the Mac did not lock. If a future macOS removes the immediate lock, the menu shows a
-warning: then set **Lock Screen › Require password after screen saver begins or display is
-turned off** to **Immediately**.
+- Locks the Mac when your iPhone or Apple Watch moves away, or when its signal is gone.
+- Never unlocks it: use Touch ID, your password or "Unlock with Apple Watch".
+- Checks that the screen really locked, and warns you if it did not.
+- Optionally tells your phone and watch when it locks (through Pushover), and locks a paired
+  Windows PC at the same time.
+- Signed with a Developer ID and notarized by Apple. It can check for new versions and
+  install them when you say so.
 
 ## Requirements
 
@@ -47,30 +31,13 @@ turned off** to **Immediately**.
 
 ## Install
 
-### Download a release
-
-Ready-built versions are on the [Releases](https://github.com/reuteras/MacBook-lock/releases)
-page.
-
-1. Download `MacBook-Lock-<version>.zip` and unzip it.
-2. Move **MacBook Lock** to Applications.
-3. Check the release notes. If they say **Signed with a Developer ID and notarized by Apple**,
-   skip this step. Otherwise the build is ad-hoc signed, and macOS refuses to open it until
-   you remove the quarantine flag. Run this once:
-
-   ```sh
-   xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
-   ```
-
-4. Open **MacBook Lock**. macOS asks for Bluetooth access the first time; allow it.
+1. Download `MacBook-Lock-<version>.zip` from the
+   [latest release](https://github.com/reuteras/MacBook-lock/releases/latest) and unzip it.
+2. Move **MacBook Lock** to Applications and open it. macOS asks for Bluetooth access the
+   first time; allow it.
 
 If you want to check the download, the release also has a `.sha256` file:
 `shasum -a 256 -c MacBook-Lock-<version>.zip.sha256` should print `OK`.
-
-### Build from source
-
-To build the app yourself, see [Build from source](CONTRIBUTING.md#build-from-source) in
-[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Setup
 
@@ -100,12 +67,36 @@ the screen immediately.
 
 Menu bar icons:
 
-| Icon                | Meaning                              |
-| ------------------- | ------------------------------------ |
-| shield with lock    | Device near, guarding                |
-| walking figure      | Device away, lock countdown running  |
-| crossed-out antenna | Searching / out of range             |
-| open lock           | Disabled, paused or no device chosen |
+| Icon                                                                                                                                                                                                                                                             | Meaning                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/lock.shield-dark.png"><img src="docs/images/icons/lock.shield-light.png" alt="Shield with lock" width="22"></picture>                                                            | Device near, guarding                |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/figure.walk-dark.png"><img src="docs/images/icons/figure.walk-light.png" alt="Walking figure" width="22"></picture>                                                              | Device away, lock countdown running  |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/antenna.radiowaves.left.and.right.slash-dark.png"><img src="docs/images/icons/antenna.radiowaves.left.and.right.slash-light.png" alt="Crossed-out antenna" width="22"></picture> | Searching / out of range             |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/lock.open-dark.png"><img src="docs/images/icons/lock.open-light.png" alt="Open lock" width="22"></picture>                                                                       | Disabled, paused or no device chosen |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/lock.slash-dark.png"><img src="docs/images/icons/lock.slash-light.png" alt="Crossed-out lock" width="22"></picture>                                                              | Emergency override active            |
+
+## How it works
+
+1. You pick your iPhone or Apple Watch from a list of nearby Bluetooth devices.
+2. The app connects to it and reads the signal strength (RSSI) every two seconds. When it
+   cannot connect, it uses the strength of the device's Bluetooth advertisements instead.
+3. Readings are averaged over the last five samples, because Bluetooth signal strength is noisy.
+4. The screen locks when:
+   - the averaged signal stays at or below the **lock threshold** (default -80 dBm) for the
+     **delay** (default 10 s), or
+   - no signal is received at all for the **out-of-range timeout** (default 60 s, can be turned off).
+5. After a lock the app waits until your device is clearly near again (6 dB above the threshold)
+   before it can lock again. If you unlock the Mac while your phone is still in another room,
+   it does not keep locking you out.
+
+The screen is locked the same way as Control-Command-Q, so it locks immediately, whatever
+your "Require password after sleep" setting. After each lock, also **Lock Now**, the app asks
+macOS whether the screen really is locked. The "locked" notifications are sent only once macOS
+confirms it, normally within a second. If the screen is still not locked after 3 seconds, the
+app puts the display to sleep, posts a notification and (if set up) sends a Pushover alert
+that the Mac did not lock. If a future macOS removes the immediate lock, the menu shows a
+warning: then set **Lock Screen › Require password after screen saver begins or display is
+turned off** to **Immediately**.
 
 ## Log and notifications
 
@@ -147,22 +138,17 @@ How it behaves:
   when the override stops a lock.
 - If a lock did not take effect, you get a "did NOT lock" alert.
 - On the first launch of a new version, the app checks once that Pushover can be reached and
-  the keys are valid. This uses Pushover's key check, so nothing shows on your phone. A firewall
-  such as Little Snitch sees a new version as a new program and asks again; this check makes it
-  ask right after the update, while you are at the Mac, instead of when the first real alert
-  has to go out. If Pushover cannot be reached, or an alert could not be sent, the menu and
+  the keys are valid. This uses Pushover's key check, so nothing shows on your phone, and if a
+  firewall asks about the new version, it asks while you are at the Mac instead of when the
+  first real alert has to go out. If Pushover cannot be reached, or an alert could not be sent, the menu and
   Settings show a warning until one gets through (**Send test** in Settings checks it).
-- Builds signed with a Developer ID keep the same identity from one version to the next, so a
-  firewall should stop asking after every update. With ad-hoc signed builds in Little Snitch,
-  you can stop it asking by setting **Require** to **Path (No Identity Check)** in the rules
-  for MacBook Lock, and limiting the rules to `api.pushover.net`, `api.github.com` and
-  `github.com`. Change it back to the default identity check once you run a signed build.
+- Every release has the same Developer ID signature, so a firewall such as Little Snitch
+  recognises new versions. If it asks, MacBook Lock needs `api.pushover.net`, and
+  `api.github.com` and `github.com` for updates.
 - **Priority** chooses Quiet (no sound), Normal or High (sounds even during quiet hours set in
   the Pushover app).
 - The keys are stored in your login keychain, not in the preferences file. The app reads them
-  once at launch. With an ad-hoc signed build, macOS may ask once after every new version
-  whether MacBook Lock may use them: choose **Always Allow**. With a Developer ID build it asks
-  once more, when you move from an ad-hoc build, and then not again.
+  once at launch. If macOS asks whether MacBook Lock may use them, choose **Always Allow**.
 
 ## Updates
 
@@ -194,16 +180,11 @@ What **Install and Restart** does:
 1. Downloads the release ZIP and its `.sha256` file from this repository's GitHub releases
    page (no other address is accepted), and checks that the ZIP matches the checksum.
    A download larger than 50 MiB is stopped (a release is under 1 MB).
-2. Unpacks it and checks the app inside: valid code signature, bundle identifier
-   `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build. If your
-   installed copy is signed with a Developer ID, the new one must be signed by the same team.
-   If that is the release team, the new one must also be a Developer ID build notarized by
-   Apple. An ad-hoc signed copy accepts only a Developer ID build from the release team, not
-   another ad-hoc build.
+2. Unpacks it (stopping at 200 MiB or 60 seconds) and checks the app inside: signed with the
+   release Developer ID and notarized by Apple, bundle identifier
+   `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build.
 3. Quits MacBook Lock. A small helper script then replaces the app where it is installed
-   (normally `/Applications/MacBook Lock.app`), runs the same
-   `xattr -dr com.apple.quarantine` command as in [Install](#install) on it (needed for
-   ad-hoc signed builds, harmless for notarized ones), and opens the new version.
+   (normally `/Applications/MacBook Lock.app`) and opens the new version.
 
 If a step fails, the installed version is left as it was and you see why. If replacing the
 app fails half way, the script puts the old version back. If even that fails, it keeps the
@@ -211,15 +192,12 @@ old version and writes in the log where it is, so you can move it back by hand. 
 is written to the [log](#log-and-notifications). The update can only be installed if your
 user account may write to the folder the app is in. If it may not, update by hand.
 
-For an ad-hoc signed build the checks prove that the download is complete and came from this
-repository's releases page over HTTPS, but not who built it. Once you run a Developer ID build,
-they also prove that the update was signed by the release team and notarized by Apple.
+Together the checks prove that the update is complete, came from this repository's releases
+page over HTTPS, and was signed by the release team and notarized by Apple.
 
-With ad-hoc signed builds, macOS may ask again for Bluetooth access after every update, and
-once whether MacBook Lock may use the Pushover keys in the keychain: choose **Always Allow**.
-macOS ties these permissions to the build's signature. A Developer ID signature stays the same
-from one version to the next, so after the first Developer ID build (which asks one last
-time) updates keep them. **Open at login** stays on.
+Bluetooth access, the keychain permission and **Open at login** are kept across updates,
+because every release has the same signature. (Coming from version 0.4.5 or older, macOS asks
+once more.)
 
 ### Other update checkers
 
@@ -242,20 +220,13 @@ in MacBook Lock, not from the other app.
    mv ~/Downloads/"MacBook Lock.app" /Applications/
    ```
 
-4. For an ad-hoc signed build (see [Install](#install)), remove the quarantine flag again:
+4. Open MacBook Lock. Your settings and chosen device are kept.
 
-   ```sh
-   xattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"
-   ```
-
-5. Open MacBook Lock. Your settings and chosen device are kept.
-
-If you build from source, see [Build from source](CONTRIBUTING.md#build-from-source).
-
-## Lock a Windows PC too (Peer Lock, experimental)
+## Lock a Windows PC too (Peer Lock)
 
 MacBook Lock can tell one Windows PC on the same local network to lock whenever it locks the
-Mac. The PC needs the small MacBook Lock Agent tray app. The agent uses only what this app
+Mac. The PC needs the small
+[MacBook Lock Agent](https://github.com/reuteras/Windows-Lock) tray app. The agent uses only what this app
 sends it: it has no Bluetooth code and never talks to your phone or watch.
 
 When the PC locks:
@@ -319,6 +290,37 @@ iCloud Drive (iCloud Drive off, or macOS asked for permission and it was denied)
 locking as normal and shows a warning in the menu and in Settings, so check once after
 installing that Settings shows "Not present: locking allowed".
 
+## Privacy
+
+MacBook Lock has no account, no analytics and no server of its own. It talks to:
+
+- your iPhone or Apple Watch over Bluetooth, only to read the signal strength;
+- `api.pushover.net`, only if you set up Pushover;
+- `api.github.com` and `github.com`, only if you turn on the update check, click
+  **Check for Updates…** or install an update;
+- your paired Windows PC on the local network, only if you turn on Peer Lock.
+
+Settings stay on the Mac, the Pushover and Peer Lock keys in the login keychain, and the log
+in your Library folder, readable only by you.
+
+## Troubleshooting
+
+- **It does not lock when I walk away.** Measure the signal again where it should lock
+  (**Measure Signal…**) and use the suggested threshold. Check that MacBook Lock is enabled and
+  not paused, and that the [emergency override](#emergency-override-icloud-drive) does not exist.
+  The [log](#log-and-notifications) says why each lock happened or was skipped.
+- **It locks while I am at the Mac.** Lower the threshold (for example from -80 to -85 dBm) or
+  make the delay longer. Keep the phone in the same place while you measure, since a phone in
+  a pocket gives a weaker signal than one on the desk.
+- **My device is not in the list.** Hold it next to the Mac and make sure Bluetooth is on. Check
+  **System Settings › Privacy & Security › Bluetooth** for MacBook Lock. Turn off **Show only
+  Apple devices** to see everything nearby.
+- **The device disappears after a while.** iPhones and Apple Watches change their Bluetooth
+  address for privacy. macOS can follow the change when the device uses the same Apple Account
+  as the Mac.
+- **Pushover alerts do not arrive.** Click **Send test** in Settings. The menu and Settings show
+  a warning while alerts cannot be sent, and the log has the details.
+
 ## Tips and limitations
 
 - Signal strength depends on walls, your body and where the phone is. Expect to tune the
@@ -332,12 +334,25 @@ installing that Settings shows "Not present: locking allowed".
   Account is much harder to imitate than other devices, whose Bluetooth address never changes;
   Settings marks those devices. Lock the Mac yourself (Control-Command-Q) when it matters.
 
-## Development and security
+## Uninstall
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): building from source, tests, the project layout,
-  specifications and how releases are made and signed.
-- [SECURITY.md](SECURITY.md): how to report a vulnerability privately, and how to verify a
-  release.
+1. In Settings, turn off **Open at login**, then quit MacBook Lock from its menu.
+2. Move **MacBook Lock** from Applications to the Trash.
+3. To remove its settings and log as well:
+
+   ```sh
+   defaults delete io.github.reuteras.MacBookLock
+   rm -rf ~/Library/Logs/MacBookLock
+   ```
+
+4. In Keychain Access, search for **MacBook Lock** and delete the items it finds (the Pushover
+   keys and the Peer Lock key).
+
+## For developers
+
+Building from source, tests, the project layout, the specifications and how releases are made:
+see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem privately, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 

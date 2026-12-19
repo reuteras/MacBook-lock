@@ -21,8 +21,9 @@ cp -R "build/MacBook Lock.app" /Applications/
 open "/Applications/MacBook Lock.app"
 ```
 
-The app is ad-hoc signed, which is enough to run it on your own Mac. A build you made
-yourself is not quarantined, so the `xattr` step is not needed. The build gets its version
+A build from source is ad-hoc signed, which is enough to run it on your own Mac. It cannot
+update itself from the releases: the updater accepts only builds signed by the release team,
+so update it the same way, from source. The build gets its version
 from the newest release tag (`v0.3.0` gives 0.3.0), so it matches the release it is based on;
 `VERSION=1.2.3 scripts/build-app.sh` sets another one. macOS asks for Bluetooth
 access the first time; allow it. (After rebuilding you may be asked again.)
@@ -64,7 +65,7 @@ Markdown, YAML, the workflows and the shell scripts.
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Sources/ProximityCore`      | The decision logic (smoothing, thresholds, timers), plus parts of Pushover and the update check that need no network. Platform independent.                                                            |
 | `Tests/ProximityCoreTests`   | Unit tests for `ProximityCore` (`swift test`, also runs on Linux).                                                                                                                                     |
-| `Sources/PeerLink`           | Peer Lock protocol (experimental, off by default): frames, payloads, replay guard, pairing key exchange, lock policy. Platform independent.                                                            |
+| `Sources/PeerLink`           | Peer Lock protocol (off by default): frames, payloads, replay guard, pairing key exchange, lock policy. Platform independent.                                                                          |
 | `Tests/PeerLinkTests`        | Unit tests for `PeerLink`, including a vector generator and a randomized decoder test.                                                                                                                 |
 | `Tests/PeerLinkVectors`      | `vectors.json`: shared test vectors for the Mac app and the Windows agent.                                                                                                                             |
 | `Sources/CompanionLink`      | Records and rules shared by the Mac app and the iPhone and Apple Watch companion. Platform independent.                                                                                                |
@@ -104,8 +105,9 @@ prereleases.
 
 ### Signing with a Developer ID
 
-Without signing secrets the release is ad-hoc signed. To sign it with a Developer ID and have
-Apple notarize it (needs a paid Apple Developer Program membership):
+Every release is signed with a Developer ID and notarized by Apple; without the signing
+secrets the workflow refuses to publish. To set them up (needs a paid Apple Developer Program
+membership):
 
 1. In Xcode (**Settings › Accounts › Manage Certificates**) or on the Apple Developer
    site, create a **Developer ID Application** certificate. Only the Account Holder can.
@@ -135,8 +137,8 @@ Apple notarize it (needs a paid Apple Developer Program membership):
 
    Then delete the local `.p12` and `.p8` files, or keep them only in a password manager.
 
-The workflow needs all six secrets: with only some of them, the release fails instead of
-publishing a half-signed build. It also fails if the build's Team ID differs from
+The workflow needs all six secrets, and publishes only a build that Apple has notarized. It
+also fails if the build's Team ID differs from
 `releaseTeamID`, since installed copies would then refuse the next update. Before
 publishing, it checks the signature, the stapled notarization ticket and Gatekeeper's
 verdict (`spctl`).

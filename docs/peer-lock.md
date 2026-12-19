@@ -526,7 +526,7 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 1. `PeerLink` target + vectors + tests. **Done.**
 2. Mac: pairing exchange, `PeerLinkService`, settings and menu. **Done** (behind the off-by-default toggle).
 3. Windows agent MVP: pairing window, listener, lock, ACK, firewall rule, tests against the vectors. **Done** (Windows agent 0.3.0, with the tray pause).
-4. Beta: "Peer Lock (experimental)".
+4. Beta: "Peer Lock (experimental)". **Done**; no longer marked experimental since MacBook Lock 0.4.8.
 5. Docs: readme section (**done**), firewall notes (**done**: [Windows-Lock › Firewall](https://github.com/reuteras/Windows-Lock#firewall)).
 
 ## 18. Decisions (were open questions in draft v1)

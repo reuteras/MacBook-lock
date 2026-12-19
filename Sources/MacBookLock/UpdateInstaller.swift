@@ -9,9 +9,9 @@ import Security
 /// valid, Apple silicon build of this app with the expected version. If this copy is signed
 /// with a Developer ID, the new one must be signed by the same team; if it is not, the new one
 /// must be signed by `releaseTeamID` (when set). A build signed by `releaseTeamID` must also be
-/// a notarized Developer ID build of this app. A small shell
-/// script then waits for the app to quit, swaps the new app in, removes the quarantine flag and
-/// opens it. If anything fails before the swap, nothing changes.
+/// a notarized Developer ID build of this app. A small shell script then waits for the app to
+/// quit, swaps the new app in and opens it. The download is written by the app itself, so it has
+/// no quarantine flag to remove. If anything fails before the swap, nothing changes.
 enum UpdateInstaller {
     /// The Apple Developer team that signs the release builds. The release workflow refuses to
     /// publish a Developer ID build signed by any other team.
@@ -240,9 +240,6 @@ enum UpdateInstaller {
             exit 1
         fi
 
-        # The same command as in the README. Needed for ad-hoc signed builds; harmless for
-        # notarized ones.
-        xattr -dr com.apple.quarantine "$target"
         note "installed version $version at $target; opening it"
         open "$target" || note "could not open $target; open it by hand"
         rm -rf "$work"
