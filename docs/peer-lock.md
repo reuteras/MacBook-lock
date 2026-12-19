@@ -1,11 +1,11 @@
 # Spec: Peer Lock — MacBook Lock signals a Windows PC to lock
 
-|            |                                                                                                                                                |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status     | v2 — `PeerLink` core and Mac app implemented; Windows Lock 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock))  |
-| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                              |
-| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                        |
-| Date       | 2026-12-18                                                                                                                                     |
+|            |                                                                                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status     | v2 — `PeerLink` core and Mac app implemented; Windows Lock 0.3.0 released ([reuteras/Windows-Lock](https://github.com/reuteras/Windows-Lock)) |
+| Project    | [reuteras/MacBook-lock](https://github.com/reuteras/MacBook-lock)                                                                             |
+| Components | `PeerLink` (Swift, shared, next to `ProximityCore`), `MacBookLock` (macOS app), `MacBookLockAgent` (Windows tray agent)                       |
+| Date       | 2026-12-18                                                                                                                                    |
 
 ---
 
