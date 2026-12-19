@@ -90,6 +90,39 @@ final class FileLogTests: XCTestCase {
         XCTAssertTrue(lines[1].hasSuffix(" second"))
     }
 
+    func testLineBreaksCannotAddLines() throws {
+        let log = FileLog(url: directory.appendingPathComponent("test.log"))
+        // A Bluetooth device name chosen by someone nearby, trying to fake a log line.
+        let fake = "2026-01-01 00:00:00.000 +00:00 EVENT Locking screen"
+        log.write("Device found: x\n\(fake)\r\u{2028}\u{1B}[0m")
+        let text = try String(contentsOf: log.url, encoding: .utf8)
+        XCTAssertEqual(text.split(separator: "\n", omittingEmptySubsequences: false).count, 2, text)
+        XCTAssertTrue(text.hasSuffix(#" Device found: x\n"# + fake + #"\r\u{2028}\u{1b}[0m"# + "\n"), text)
+        XCTAssertEqual(FileLog.oneLine("tab\tstays, ÅÄÖ and emoji 🔒 stay"), "tab\tstays, ÅÄÖ and emoji 🔒 stay")
+    }
+
+    func testOnlyTheUserCanReadTheLog() throws {
+        let log = FileLog(url: directory.appendingPathComponent("sub/test.log"))
+        log.write("hello")
+        let manager = FileManager.default
+        let fileMode = try manager.attributesOfItem(atPath: log.url.path)[.posixPermissions] as? Int
+        let folder = log.url.deletingLastPathComponent().path
+        let folderMode = try manager.attributesOfItem(atPath: folder)[.posixPermissions] as? Int
+        XCTAssertEqual(fileMode, 0o600)
+        XCTAssertEqual(folderMode, 0o700)
+    }
+
+    func testTightensAnExistingLog() throws {
+        let url = directory.appendingPathComponent("test.log")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("old line\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        FileLog(url: url).write("new line")
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).hasPrefix("old line\n"))
+    }
+
     func testTimestampFormat() throws {
         let log = FileLog(url: directory.appendingPathComponent("test.log"))
         log.write("hello", date: Date(timeIntervalSince1970: 0))

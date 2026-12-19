@@ -7,6 +7,8 @@ public final class FileLog: @unchecked Sendable {
     public let maxBytes: Int
 
     private let queue = DispatchQueue(label: "MacBookLock.FileLog")
+    /// Whether an existing log (from an older version, 0644) has been made private yet.
+    private var tightened = false
     private let formatter: DateFormatter
 
     /// `~/Library/Logs/MacBookLock/MacBookLock.log`, which Console.app lists under "Log Reports".
@@ -29,7 +31,7 @@ public final class FileLog: @unchecked Sendable {
     public func write(_ message: String, date: Date = Date()) {
         queue.sync {
             // DateFormatter is not documented as thread-safe: only use it on the queue.
-            let line = "\(formatter.string(from: date)) \(message)\n"
+            let line = "\(formatter.string(from: date)) \(Self.oneLine(message))\n"
             do {
                 try append(Data(line.utf8))
             } catch {
@@ -38,9 +40,33 @@ public final class FileLog: @unchecked Sendable {
         }
     }
 
+    /// The message on one line: line breaks and other control characters are written as escapes.
+    /// Messages include text from outside, such as the names of nearby Bluetooth devices, which
+    /// must not be able to add lines that look like the app's own.
+    static func oneLine(_ message: String) -> String {
+        var result = ""
+        for scalar in message.unicodeScalars {
+            switch scalar {
+            case "\n": result += "\\n"
+            case "\r": result += "\\r"
+            case "\t": result.unicodeScalars.append(scalar)
+            case _ where scalar.properties.generalCategory == .control
+                || scalar.properties.generalCategory == .lineSeparator
+                || scalar.properties.generalCategory == .paragraphSeparator:
+                result += "\\u{\(String(scalar.value, radix: 16))}"
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
     private func append(_ data: Data) throws {
         let manager = FileManager.default
-        try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Only the user may read the log: it names devices, addresses and when the Mac locked.
+        try manager.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
 
         let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0
         if size > 0, size + data.count > maxBytes {
@@ -49,8 +75,14 @@ public final class FileLog: @unchecked Sendable {
         }
 
         if !manager.fileExists(atPath: url.path) {
-            try data.write(to: url)
+            guard manager.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
             return
+        }
+        if !tightened {
+            try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            tightened = true
         }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
