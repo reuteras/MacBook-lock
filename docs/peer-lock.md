@@ -430,19 +430,19 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 
 ## 12. Windows agent (Windows Lock)
 
-| Aspect     | Decision                                                                                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime    | .NET 10 (LTS), self-contained single-file, x64 + arm64                                                                                                         |
-| UI         | `NotifyIcon` tray app (WinForms), status window, pairing window, toasts                                                                                        |
-| Start      | Per-user at logon via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (on by default, option in tray menu)                                                |
-| Privileges | Standard user. No admin needed except for the one-time firewall rule.                                                                                          |
-| Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                                |
-| Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                      |
-| Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                              |
-| Config     | `%LOCALAPPDATA%\WindowsLock\config.json` (`MacBookLockAgent` up to 0.4.1; port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)     |
-| Logging    | `%LOCALAPPDATA%\WindowsLock\agent.log`, capped at 1 MB with one rollover                                                                                       |
-| Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                         |
-| Multi-user | Each logged-on user runs their own agent. Fast user switching: only the active session's agent binds the port (others retry when their session becomes active) |
+| Aspect     | Decision                                                                                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime    | .NET 10 (LTS), self-contained single-file, x64 + arm64                                                                                                                                             |
+| UI         | `NotifyIcon` tray app (WinForms), status window, pairing window, toasts                                                                                                                            |
+| Start      | Per-user at logon via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (on by default, option in tray menu)                                                                                    |
+| Privileges | Standard user. No admin needed except for the one-time firewall rule.                                                                                                                              |
+| Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                                                                    |
+| Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                                                          |
+| Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                                                                  |
+| Config     | `%LOCALAPPDATA%\WindowsLock\config.json` (`MacBookLockAgent` up to 0.4.1; port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name), `replay.json` (the replay guard, §8.7) |
+| Logging    | `%LOCALAPPDATA%\WindowsLock\agent.log`, capped at 1 MB with one rollover                                                                                                                           |
+| Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                                                             |
+| Multi-user | Each logged-on user runs their own agent. Fast user switching: only the active session's agent binds the port (others retry when their session becomes active)                                     |
 
 ## 13. Security
 
