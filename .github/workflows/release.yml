@@ -7,9 +7,9 @@ name: Release
 #     release tag, or type a version like 0.2.0. The tag v0.2.0 is created on that commit.
 #   - Push a tag: git tag v0.2.0 && git push origin v0.2.0
 #
-# Without secrets the app is ad-hoc signed. To sign with a Developer ID and notarize it,
-# add all of these secrets to the `release` environment (Settings > Environments); a release
-# with only some of them fails instead of publishing a half-signed build:
+# Releases are always signed with a Developer ID and notarized: publishing fails unless all of
+# these secrets are in the `release` environment (Settings > Environments). Pull request dry
+# runs build an unsigned app and publish nothing.
 #   MACOS_CERTIFICATE           base64 of the "Developer ID Application" .p12 export
 #   MACOS_CERTIFICATE_PASSWORD  password of that .p12
 #   MACOS_SIGNING_IDENTITY      e.g. "Developer ID Application: Your Name (TEAMID)"
@@ -125,23 +125,19 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           # Records only whether the secrets exist; later steps cannot use secrets in `if:`.
-          # All or nothing: a signed but not notarized build would be worse than either.
+          # Every published release is signed and notarized, so all six are required.
           names=(MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY
             NOTARY_API_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID)
-          set_names=() missing=()
+          missing=()
           for name in "${names[@]}"; do
-            if [[ -n "${!name}" ]]; then set_names+=("$name"); else missing+=("$name"); fi
+            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
           done
-          if (( ${#set_names[@]} == 0 )); then
-            echo "::notice::No signing secrets: the release is ad-hoc signed."
-            echo "SIGNED=false" >> "$GITHUB_ENV"
-          elif (( ${#missing[@]} > 0 )); then
-            echo "::error::Signing secrets missing: ${missing[*]}." \
-              "Add them, or remove all of them for an ad-hoc release."
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Signing secrets missing from the release environment: ${missing[*]}." \
+              "Releases are only published signed and notarized."
             exit 1
-          else
-            echo "SIGNED=true" >> "$GITHUB_ENV"
           fi
+          echo "SIGNED=true" >> "$GITHUB_ENV"
 
       - name: Import signing certificate
         if: env.PUBLISH == 'true' && env.SIGNED == 'true'
@@ -237,8 +233,7 @@ jobs:
           if [[ "${NOTARIZED:-}" == "true" ]]; then
             note="Signed with a Developer ID and notarized by Apple."
           else
-            note="This build is ad-hoc signed, not notarized. After unzipping, remove the quarantine flag"
-            note+=$' before opening it:\n\n```sh\nxattr -dr com.apple.quarantine "/Applications/MacBook Lock.app"\n```'
+            note="Unsigned dry-run build from a pull request. Not published."
           fi
           requires="Requires a Mac with Apple silicon (M1 or later) and macOS 14 or later."
           if ! changes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
@@ -308,6 +303,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The last guard: nothing that was not notarized is ever published.
+          if [[ "${NOTARIZED:-}" != "true" ]]; then
+            echo "::error::The build was not notarized, so it is not published."
+            exit 1
+          fi
           # The appcast goes only with normal releases: Latest should not offer prereleases.
           prerelease=() appcast=(build/appcast.xml)
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease) appcast=(); fi
