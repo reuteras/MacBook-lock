@@ -187,7 +187,8 @@ What **Install and Restart** does:
    `io.github.reuteras.MacBookLock`, the expected version, and an Apple silicon build. If your
    installed copy is signed with a Developer ID, the new one must be signed by the same team.
    If that is the release team, the new one must also be a Developer ID build notarized by
-   Apple. An ad-hoc signed copy accepts a Developer ID build only from the release team.
+   Apple. An ad-hoc signed copy accepts only a Developer ID build from the release team, not
+   another ad-hoc build.
 3. Quits MacBook Lock. A small helper script then replaces the app where it is installed
    (normally `/Applications/MacBook Lock.app`), runs the same
    `xattr -dr com.apple.quarantine` command as in [Install](#install) on it (needed for

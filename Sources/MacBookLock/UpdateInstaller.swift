@@ -7,8 +7,9 @@ import Security
 ///
 /// The download is checked against the release's SHA-256 file, and the unpacked app must be a
 /// valid, Apple silicon build of this app with the expected version. If this copy is signed
-/// with a Developer ID, the new one must be signed by the same team, and if that team is
-/// `releaseTeamID`, it must also be a notarized Developer ID build of this app. A small shell
+/// with a Developer ID, the new one must be signed by the same team; if it is not, the new one
+/// must be signed by `releaseTeamID` (when set). A build signed by `releaseTeamID` must also be
+/// a notarized Developer ID build of this app. A small shell
 /// script then waits for the app to quit, swaps the new app in, removes the quarantine flag and
 /// opens it. If anything fails before the swap, nothing changes.
 enum UpdateInstaller {
@@ -104,9 +105,11 @@ enum UpdateInstaller {
             guard newTeam == currentTeam else {
                 throw UpdateError("The downloaded app is signed by \(newTeam ?? "no team"), not by \(currentTeam).")
             }
-        } else if let newTeam, !releaseTeamID.isEmpty, newTeam != releaseTeamID {
-            // Moving from an ad-hoc build to a Developer ID build is fine, but only to ours.
-            throw UpdateError("The downloaded app is signed by \(newTeam), not by \(releaseTeamID).")
+        } else if !releaseTeamID.isEmpty, newTeam != releaseTeamID {
+            // An ad-hoc copy (an older release or a build from source) moves only to a release
+            // build signed by our team, never to another ad-hoc build. Forks that leave
+            // releaseTeamID empty keep updating between ad-hoc builds.
+            throw UpdateError("The downloaded app is signed by \(newTeam ?? "no team"), not by \(releaseTeamID).")
         }
         if let newTeam, newTeam == releaseTeamID, let bundleID = Bundle.main.bundleIdentifier {
             try checkRelease(staticCode, team: newTeam, bundleID: bundleID)
