@@ -39,10 +39,10 @@ struct PeerLockSettings: View {
             .confirmationDialog("Remove the paired PC?", isPresented: $confirmRemove) {
                 Button("Remove", role: .destructive) { peer.unpair() }
             } message: {
-                Text("The key is deleted from this Mac. Remove the Mac in the agent on the PC as well.")
+                Text("The key is deleted from this Mac. Remove the Mac in Windows Lock on the PC as well.")
             }
         Text("""
-            Needs MacBook Lock Agent on the PC, on the same local network. The PC locks only when \
+            Needs Windows Lock on the PC, on the same local network. The PC locks only when \
             this app locks the Mac (walking away, or Lock Now), never when you lock the Mac yourself \
             or it sleeps. Messages are encrypted with a key that only this Mac and the PC have.
             """)
@@ -96,7 +96,7 @@ struct PeerPairingView: View {
         switch peer.pairing {
         case nil:
             Text("""
-                1. On the PC, click the MacBook Lock Agent icon in the notification area and choose \
+                1. On the PC, click the Windows Lock icon in the notification area and choose \
                 **Pair with Mac…**. It shows the PC's name and address.
                 2. Type the name or address here and click Pair within 2 minutes.
                 """)

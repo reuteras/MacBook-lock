@@ -225,9 +225,9 @@ in MacBook Lock, not from the other app.
 ## Lock a Windows PC too (Peer Lock)
 
 MacBook Lock can tell one Windows PC on the same local network to lock whenever it locks the
-Mac. The PC needs the small
-[MacBook Lock Agent](https://github.com/reuteras/Windows-Lock) tray app. The agent uses only what this app
-sends it: it has no Bluetooth code and never talks to your phone or watch.
+Mac. The PC needs the small [Windows Lock](https://github.com/reuteras/Windows-Lock) tray app.
+Windows Lock uses only what this app sends it: it has no Bluetooth code and never talks to
+your phone or watch.
 
 When the PC locks:
 
@@ -241,12 +241,12 @@ hearing from the Mac. The PC's own idle lock still works as usual.
 
 Set it up:
 
-1. On the PC, install and start MacBook Lock Agent, and allow its firewall rule (Private
-   networks only) when it asks.
+1. On the PC, install and start Windows Lock, and allow its firewall rule (Private networks
+   only) when it asks. (Versions up to 0.4.1 are still called MacBook Lock Agent on the PC.)
 2. On the Mac, open **Settings › Windows PC** and turn on **Lock my Windows PC when MacBook
    Lock locks this Mac**. The first time, macOS asks to let MacBook Lock find devices on the
    local network: allow it.
-3. On the PC, choose **Pair with Mac…** in the agent's tray menu. It shows the PC's name and
+3. On the PC, choose **Pair with Mac…** in Windows Lock's tray menu. It shows the PC's name and
    address and waits for 2 minutes.
 4. On the Mac, click **Pair with a Windows PC…**, type that name or address, and click
    **Pair**.
@@ -260,7 +260,7 @@ How it works and why it is safe:
 - Peer Lock is off until you turn it on. Until then the app opens no network connection for it.
 - Messages go over UDP port 47820 on the local network only, encrypted and authenticated
   (AES-256-GCM) with a key only the Mac and the PC have. Messages can only make the PC lock,
-  never unlock it. The Mac never listens on a network port; the agent listens only once it is
+  never unlock it. The Mac never listens on a network port; Windows Lock listens only once it is
   paired or while its pairing window is open.
 - Pairing creates the key with a key exchange (ECDH P-256). Comparing the codes proves that no
   other device sits in between: someone on your network who tries gets a 1 in a million chance
@@ -268,7 +268,7 @@ How it works and why it is safe:
 - The key is stored in the login keychain on this Mac only (not in iCloud Keychain).
 - The menu shows the PC's state: Connected, Not responding, or "The PC did not lock" if the PC
   reports that locking failed. You also get a notification when it did not lock.
-- The agent's tray menu can pause locking on the PC for 15 minutes, 1 hour or 4 hours. The Mac
+- Windows Lock's tray menu can pause locking on the PC for 15 minutes, 1 hour or 4 hours. The Mac
   then shows "PC paused until …". Lock Now still locks a paused PC.
 
 The full design and the security analysis are in [docs/peer-lock.md](docs/peer-lock.md).
