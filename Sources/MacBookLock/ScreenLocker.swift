@@ -48,4 +48,18 @@ enum ScreenLocker {
         guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (info["CGSSessionScreenIsLocked"] as? Bool) ?? false
     }
+
+    /// Asks the window server, which other apps cannot fake, until the screen shows as locked or
+    /// `limit` has passed. Returns as soon as it is locked, so an unlock by the user right
+    /// afterwards (which needs Touch ID or the password) is never mistaken for a failure.
+    @MainActor
+    static func waitUntilLocked(within limit: Duration) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        while clock.now < deadline {
+            if isLocked { return true }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return isLocked
+    }
 }

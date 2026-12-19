@@ -112,7 +112,7 @@ final class LockController {
         peer.lockNow()
         ScreenLocker.lock()
         Task { [weak self] in
-            guard await Self.waitUntilLocked() else {
+            guard await ScreenLocker.waitUntilLocked(within: Self.lockCheckDelay) else {
                 self?.lockFailed("Lock Now", date: Date())
                 return
             }
@@ -236,7 +236,7 @@ final class LockController {
         ScreenLocker.lock()
         lockStartedAt = event.date
         Task { [weak self] in
-            let locked = await Self.waitUntilLocked()
+            let locked = await ScreenLocker.waitUntilLocked(within: Self.lockCheckDelay)
             self?.lockChecked(event, locked: locked)
         }
     }
@@ -313,19 +313,6 @@ extension LockController {
     }
 
     /// Raises the alarm if an automatic lock did not take effect.
-    /// Asks the window server, which other apps cannot fake, until the screen shows as locked or
-    /// `lockCheckDelay` has passed. Returns as soon as it is locked, so an unlock by the user
-    /// right afterwards (which needs Touch ID or the password) is never mistaken for a failure.
-    private static func waitUntilLocked() async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + lockCheckDelay
-        while clock.now < deadline {
-            if ScreenLocker.isLocked { return true }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        return ScreenLocker.isLocked
-    }
-
     /// Reports an automatic lock only once the window server confirms it. The lock itself has
     /// already happened, so the network still never delays it.
     private func lockChecked(_ event: LockEvent, locked: Bool) {
@@ -347,15 +334,9 @@ extension LockController {
         AppLog.event("Screen is NOT locked \(Self.lockCheckDelay) after locking (\(what)); "
             + "putting the display to sleep")
         ScreenLocker.sleepDisplay()
-        Notifier.post(
-            title: "MacBook Lock could not lock the screen",
-            body: "Tried to lock (\(what)) but the screen stayed unlocked. See the log."
-        )
-        sendPushover(
-            title: "\(macName) did NOT lock",
-            text: "Tried to lock (\(what)) but the screen stayed unlocked.",
-            date: date
-        )
+        let text = "Tried to lock (\(what)) but the screen stayed unlocked."
+        Notifier.post(title: "MacBook Lock could not lock the screen", body: "\(text) See the log.")
+        sendPushover(title: "\(macName) did NOT lock", text: text, date: date)
     }
 
     /// Logs that automatic locking was switched off and, if Pushover is on, tells your phone,
