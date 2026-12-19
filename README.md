@@ -13,6 +13,8 @@ It follows the Bluetooth signal of your iPhone or Apple Watch: when the signal g
 It never unlocks the Mac for you. Use Touch ID, your password or the built-in
 "Unlock with Apple Watch" for that.
 
+<img src="docs/images/menu-connected.png" alt="The MacBook Lock menu: following an Apple Watch, status Near at -46 dBm, connected" width="294">
+
 ## How it works
 
 1. You pick your iPhone or Apple Watch from a list of nearby Bluetooth devices.
@@ -72,6 +74,8 @@ To build the app yourself, see [Build from source](CONTRIBUTING.md#build-from-so
 
 ## Setup
 
+<img src="docs/images/menu-no-device.png" alt="The MacBook Lock menu before a device is chosen" width="302">
+
 1. Click the lock icon in the menu bar, then **Settings…**.
 2. Hold your iPhone or Apple Watch right next to the Mac. Your device should be at the top
    of the list, with the strongest signal (for example -40 dBm). Click **Use**.
@@ -85,6 +89,11 @@ To build the app yourself, see [Build from source](CONTRIBUTING.md#build-from-so
 4. Turn on **Open at login**.
 5. Optional: turn on **Check for new versions once a day** under **Updates** (see
    [Updates](#updates)).
+
+<p>
+  <img src="docs/images/settings-top.png" alt="Settings: the list of nearby devices and when to lock" width="479">
+  <img src="docs/images/settings-bottom.png" alt="Settings: Pushover keys, emergency override, updates and general" width="471">
+</p>
 
 From the menu bar you can also pause the app (for 15 minutes, 1 hour or 4 hours) and lock
 the screen immediately.
