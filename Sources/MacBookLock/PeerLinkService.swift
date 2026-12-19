@@ -152,6 +152,7 @@ final class PeerLinkService {
 
     /// Forgets the paired PC on this Mac.
     func unpair() {
+        cancelPairing()
         stop(goodbye: true)
         if let id = settings.peerAgentID {
             Keychain.delete(id.uuidString, service: Keychain.peerService)
@@ -207,6 +208,12 @@ final class PeerLinkService {
             old?.cancel()
         }
         key = nil
+        // Nothing from this link may show up as the state of the next one (another PC or key).
+        lastAck = nil
+        pcLocked = nil
+        pcPausedUntil = nil
+        lockTracker = LockRequestTracker()
+        lockProblemAt = nil
         status = .off
         if goodbye { AppLog.info("Peer Lock: off") }
     }
@@ -253,14 +260,16 @@ final class PeerLinkService {
 
     /// Three copies, each with its own `seq` (spec §8.5).
     private func burst(_ reason: PeerReason) {
-        guard channel != nil else { return }
+        guard let target = channel else { return }
         for offset in PeerTiming.burstOffsetsMs {
             if offset == 0 {
                 send(reason)
             } else {
                 Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(offset))
-                    self?.send(reason)
+                    // Only on the link the burst started on, never on one started since.
+                    guard let self, self.channel === target else { return }
+                    self.send(reason)
                 }
             }
         }
