@@ -45,10 +45,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # The official SwiftLint image is pinned by tag and digest in .github/swiftlint/Dockerfile,
+      # The official SwiftLint image is pinned by tag and digest in ci/swiftlint/Dockerfile,
       # where Dependabot updates it.
       - name: Build SwiftLint image
-        run: docker build --tag swiftlint .github/swiftlint
+        run: docker build --tag swiftlint ci/swiftlint
 
       - name: SwiftLint
         # Warnings fail the job too. Findings show up as annotations on the pull request.
