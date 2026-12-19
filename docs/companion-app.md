@@ -179,6 +179,8 @@ The Mac handles a `LockCommand` only if **all** of these hold, checked in order.
 
 Expired commands left by other paths (for example a companion that crashed) are deleted by the Mac when it sees them, and by the companion after 10 minutes.
 
+The handled IDs (rule 2) and the time of the last remote lock (rule 5) are saved on disk, not only in memory, so a command that is delivered again after the Mac app restarts is still recognised and the rate limit still applies. Without that, rule 4 limits the damage to one extra lock within 60 s.
+
 ### 8.4 Subscriptions and fetching
 
 - **Mac:** one `CKRecordZoneSubscription` on the zone with `shouldSendContentAvailable = true`. On a push, or every 5 minutes while awake, it fetches zone changes with a stored change token. The poll costs one small request when nothing changed.
