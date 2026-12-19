@@ -12,9 +12,9 @@ import Security
 /// script then waits for the app to quit, swaps the new app in, removes the quarantine flag and
 /// opens it. If anything fails before the swap, nothing changes.
 enum UpdateInstaller {
-    /// The Apple Developer team that signs the release builds. Empty while the releases are
-    /// ad-hoc signed. Set it to the 10-character Team ID before the first Developer ID release.
-    static let releaseTeamID = ""
+    /// The Apple Developer team that signs the release builds. The release workflow refuses to
+    /// publish a Developer ID build signed by any other team.
+    static let releaseTeamID = "Z2QJJPYM6C"
 
     struct UpdateError: LocalizedError {
         let message: String
