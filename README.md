@@ -371,7 +371,7 @@ Apple notarize it (needs a paid Apple Developer Program membership):
    | `MACOS_CERTIFICATE`          | the `.p12` file, base64 encoded                |
    | `MACOS_CERTIFICATE_PASSWORD` | the `.p12` password                            |
    | `MACOS_SIGNING_IDENTITY`     | `Developer ID Application: Your Name (TEAMID)` |
-   | `NOTARY_KEY`                 | the `.p8` file, base64 encoded                 |
+   | `NOTARY_API_KEY`             | the `.p8` file, base64 encoded                 |
    | `NOTARY_KEY_ID`              | the key ID                                     |
    | `NOTARY_ISSUER_ID`           | the issuer ID                                  |
 

@@ -13,7 +13,7 @@ name: Release
 #   MACOS_CERTIFICATE           base64 of the "Developer ID Application" .p12 export
 #   MACOS_CERTIFICATE_PASSWORD  password of that .p12
 #   MACOS_SIGNING_IDENTITY      e.g. "Developer ID Application: Your Name (TEAMID)"
-#   NOTARY_KEY                  base64 of the App Store Connect API key (AuthKey_XXXXXXXXXX.p8)
+#   NOTARY_API_KEY              base64 of the App Store Connect API key (AuthKey_XXXXXXXXXX.p8)
 #   NOTARY_KEY_ID               that key's ID (the XXXXXXXXXX)
 #   NOTARY_ISSUER_ID            the issuer ID shown above the keys in App Store Connect
 # The Team ID in the certificate must match UpdateInstaller.releaseTeamID in the app.
@@ -117,14 +117,14 @@ jobs:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           # Records only whether the secrets exist; later steps cannot use secrets in `if:`.
           # All or nothing: a signed but not notarized build would be worse than either.
           names=(MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY
-            NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID)
+            NOTARY_API_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID)
           set_names=() missing=()
           for name in "${names[@]}"; do
             if [[ -n "${!name}" ]]; then set_names+=("$name"); else missing+=("$name"); fi
@@ -174,13 +174,13 @@ jobs:
       - name: Notarize
         if: env.PUBLISH == 'true' && env.SIGNED == 'true'
         env:
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           key="$RUNNER_TEMP/notary-key.p8"
           trap 'rm -f "$key"' EXIT
-          (umask 077 && echo "$NOTARY_KEY" | base64 --decode > "$key")
+          (umask 077 && echo "$NOTARY_API_KEY" | base64 --decode > "$key")
           ditto -c -k --keepParent "build/MacBook Lock.app" build/notarize.zip
           # Decide on the reported status, not the exit code, and print Apple's log if rejected.
           result="$(xcrun notarytool submit build/notarize.zip --wait --output-format json \
