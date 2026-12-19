@@ -205,6 +205,7 @@ enum UpdateInstaller {
         set -u
         pid="$1" new_app="$2" target="$3" work="$4" log="$5" version="$6"
         note() { printf '%s INFO  Updater: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log"; }
+        warn() { printf '%s WARN  Updater: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log"; }
 
         # Wait up to 30 seconds for MacBook Lock to quit.
         for _ in $(seq 1 150); do
@@ -225,9 +226,14 @@ enum UpdateInstaller {
         fi
         if ! mv "$new_app" "$target"; then
             note "could not move version $version into place; restoring the old version"
-            mv "$work/previous.app" "$target"
-            open "$target"
-            rm -rf "$work"
+            if mv "$work/previous.app" "$target"; then
+                open "$target"
+                rm -rf "$work"
+            else
+                # Never delete the only copy of the app. The work folder is temporary, so
+                # macOS may clean it up eventually: say where it is so it can be moved back.
+                warn "could not restore the old version; move $work/previous.app to $target by hand"
+            fi
             exit 1
         fi
 
