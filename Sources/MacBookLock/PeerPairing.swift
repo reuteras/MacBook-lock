@@ -27,7 +27,8 @@ struct PairingSession {
     var channel: PeerChannel
     let address: PeerHost
     let hostText: String
-    let started = Date()
+    /// The end of the pairing window, on a clock that system clock changes do not move.
+    let deadline = ContinuousClock.now + .milliseconds(PeerTiming.pairingWindowMs)
     var timer: Timer?
     var result: PairingResult?
     var userConfirmed = false
@@ -66,7 +67,8 @@ extension PeerLinkService {
 
     /// The user's answer to "do the codes match?".
     func confirmCode(_ matches: Bool) {
-        guard var session = pairingSession, session.result != nil, !session.userConfirmed else { return }
+        guard var session = pairingSession, !pairingExpired(session), session.result != nil, !session.userConfirmed
+        else { return }
         guard matches else {
             return failPairing(
                 "The codes were different, so nothing was paired. Someone on the network may have "
@@ -105,13 +107,7 @@ extension PeerLinkService {
 
     /// Resends the current message every second (spec §9.3) and enforces the time limit.
     private func pairingTick() {
-        guard var session = pairingSession else { return }
-        if Date().timeIntervalSince(session.started) > Double(PeerTiming.pairingWindowMs) / 1_000 {
-            return failPairing(
-                "Pairing timed out. Choose Pair with Mac… on the PC and finish within 2 minutes.",
-                log: "timed out"
-            )
-        }
+        guard var session = pairingSession, !pairingExpired(session) else { return }
         if session.channel.hasFailed {
             // The PC was not listening yet (its pairing window was not open): new socket.
             session.channel.cancel()
@@ -127,8 +123,19 @@ extension PeerLinkService {
         }
     }
 
+    /// Fails the pairing once its window has passed. Checked before every step, not only on the
+    /// one-second timer, so nothing that arrives late is accepted.
+    private func pairingExpired(_ session: PairingSession) -> Bool {
+        guard ContinuousClock.now > session.deadline else { return false }
+        failPairing(
+            "Pairing timed out. Choose Pair with Mac… on the PC and finish within 2 minutes.",
+            log: "timed out"
+        )
+        return true
+    }
+
     private func receivePairing(_ datagram: Data) {
-        guard var session = pairingSession, datagram.count > 5 else { return }
+        guard var session = pairingSession, !pairingExpired(session), datagram.count > 5 else { return }
         switch datagram[datagram.startIndex + 5] {
         case PairingMessageType.key.rawValue:
             let first = session.result == nil
