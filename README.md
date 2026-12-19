@@ -194,9 +194,10 @@ What **Install and Restart** does:
    ad-hoc signed builds, harmless for notarized ones), and opens the new version.
 
 If a step fails, the installed version is left as it was and you see why. If replacing the
-app fails half way, the script puts the old version back. Every step is written to the
-[log](#log-and-notifications). The update can only be installed if your user account may
-write to the folder the app is in. If it may not, update by hand.
+app fails half way, the script puts the old version back. If even that fails, it keeps the
+old version and writes in the log where it is, so you can move it back by hand. Every step
+is written to the [log](#log-and-notifications). The update can only be installed if your
+user account may write to the folder the app is in. If it may not, update by hand.
 
 For an ad-hoc signed build the checks prove that the download is complete and came from this
 repository's releases page over HTTPS, but not who built it. Once you run a Developer ID build,
