@@ -28,11 +28,13 @@ It never unlocks the Mac for you. Use Touch ID, your password or the built-in
    it does not keep locking you out.
 
 The screen is locked the same way as Control-Command-Q, so it locks immediately, whatever
-your "Require password after sleep" setting. A few seconds after each lock the app asks macOS
-whether the screen really is locked. If it is not, it puts the display to sleep, posts a
-notification and (if set up) sends a Pushover alert. If a future macOS removes the immediate
-lock, the menu shows a warning: then set **Lock Screen › Require password after screen saver
-begins or display is turned off** to **Immediately**.
+your "Require password after sleep" setting. After each lock, also **Lock Now**, the app asks
+macOS whether the screen really is locked. The "locked" notifications are sent only once macOS
+confirms it, normally within a second. If the screen is still not locked after 3 seconds, the
+app puts the display to sleep, posts a notification and (if set up) sends a Pushover alert
+that the Mac did not lock. If a future macOS removes the immediate lock, the menu shows a
+warning: then set **Lock Screen › Require password after screen saver begins or display is
+turned off** to **Immediately**.
 
 ## Requirements
 
