@@ -43,7 +43,7 @@ v2 changes from the first draft: the PC locks only when MacBook Lock locks the M
 | Term             | Meaning                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | Mac / sender     | MacBook Lock app with Peer Lock enabled                                                  |
-| Agent / receiver | The Windows Lock app (`MacBookLockAgent.exe` up to 0.4.1)                                |
+| Agent / receiver | The Windows Lock app, `WindowsLock.exe` (`MacBookLockAgent.exe` up to 0.4.1)             |
 | Pairing key      | 256-bit symmetric key shared by the Mac and the agent, derived during pairing            |
 | Episode          | A period starting when MacBook Lock locks the Mac and ending when the device is near     |
 | Heartbeat        | Periodic STATE message from the Mac                                                      |
@@ -346,7 +346,7 @@ The Mac can compute everything once it has PAIR_KEY; the agent once it has a val
 | Side    | Storage                                                                                                                                                                                           |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Mac     | Login keychain, `kSecClassGenericPassword`, service `io.github.reuteras.MacBookLock.peer`, account = agent `sender_id`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not synced to iCloud) |
-| Windows | DPAPI `ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`, stored under `%LOCALAPPDATA%\MacBookLockAgent\peer.json`                                                                     |
+| Windows | DPAPI `ProtectedData.Protect(..., DataProtectionScope.CurrentUser)`, stored under `%LOCALAPPDATA%\WindowsLock\peer.json` (`MacBookLockAgent` up to 0.4.1)                                         |
 
 ## 10. Agent lock policy
 
@@ -439,8 +439,8 @@ Reuse `~/Library/Logs/MacBookLock/MacBookLock.log`. Log pairing results, state c
 | Listener   | `UdpClient` bound to the configured port, only while paired or while the pairing window is open                                                                |
 | Discovery  | None. No mDNS registration; the pairing window shows the computer name and IPv4 addresses                                                                      |
 | Firewall   | One-time elevated prompt from the tray adds an inbound UDP rule: Private profile only, port 47820, program-scoped                                              |
-| Config     | `%LOCALAPPDATA%\MacBookLockAgent\config.json` (port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)                                |
-| Logging    | `%LOCALAPPDATA%\MacBookLockAgent\agent.log`, capped at 1 MB with one rollover                                                                                  |
+| Config     | `%LOCALAPPDATA%\WindowsLock\config.json` (`MacBookLockAgent` up to 0.4.1; port, skew window), `peer.json` (DPAPI-protected key, Mac `sender_id`, Mac name)     |
+| Logging    | `%LOCALAPPDATA%\WindowsLock\agent.log`, capped at 1 MB with one rollover                                                                                       |
 | Updates    | Same model as the Mac app: optional GitHub release check, SHA-256 check before install                                                                         |
 | Multi-user | Each logged-on user runs their own agent. Fast user switching: only the active session's agent binds the port (others retry when their session becomes active) |
 
