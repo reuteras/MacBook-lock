@@ -136,11 +136,34 @@ final class PushoverService {
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await session.bytes(for: request)
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < maxResponseSize else { return .failed("The answer from Pushover is too large") }
+                data.append(byte)
+            }
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
             return Pushover.outcome(statusCode: statusCode, body: data)
         } catch {
             return .failed(error.localizedDescription)
         }
+    }
+
+    /// Pushover answers with a few hundred bytes of JSON.
+    private nonisolated static let maxResponseSize = 64 * 1024
+
+    /// The requests carry the keys, so they go only to the Pushover address: redirects are
+    /// refused (the 3xx answer then counts as a failure). No cookies or cache are kept.
+    private nonisolated static let session = URLSession(
+        configuration: .ephemeral, delegate: RefuseRedirects(), delegateQueue: nil
+    )
+}
+
+private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
     }
 }
