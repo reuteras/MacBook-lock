@@ -41,7 +41,7 @@ let package = Package(
     products: products,
     dependencies: [
         // Exact pin; Package.resolved is committed and Dependabot proposes updates after a cooldown.
-        .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.2.0")
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.3.0")
     ],
     targets: targets
 )
